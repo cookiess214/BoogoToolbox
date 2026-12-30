@@ -23,37 +23,38 @@
 
 ## 二、当前版本资源说明
 
-### 2.1 版本 v1.2.1
+### 2.1 版本 v1.2.2
 
 每次更新都会递增版本号并发布新的 GitHub Release 版本包。
 
 | 资源 | 内容 |
 | --- | --- |
-| 版本号 | `1.2.1` |
-| 发布标签 | `v1.2.1` |
-| 安装包 | `xbgd-toolbox-setup-1.2.1.exe` |
+| 版本号 | `1.2.2` |
+| 发布标签 | `v1.2.2` |
+| 安装包 | `xbgd-toolbox-setup-1.2.2.exe` |
 | 更新元数据 | `latest.yml`（版本号、安装包文件名、SHA-512、文件大小、发布时间） |
-| 安装包大小 | 122,021,607 字节（约 116.37 MiB） |
-| 安装包 SHA-512 | `FWFu3q3FbgExh3Mg8phdeYZG0KjzOZ0t7Benl8Okk5Ay0cydP/PcDyW1RSP1S3V23nlsGD8piwQExCJ1JGjymA==` |
-| 差量更新索引 | `xbgd-toolbox-setup-1.2.1.exe.blockmap`（129,181 字节） |
+| 安装包大小 | 122,022,501 字节（约 116.37 MiB） |
+| 安装包 SHA-512 | `QiyiqD0LQYL42XqamVuLRLu/mwtk3TbKExylJCNKN0KA2y5eo9GABcR7JZQsMLrEMWKFfdRaUwzvhTho7xd0sg==` |
+| 差量更新索引 | `xbgd-toolbox-setup-1.2.2.exe.blockmap`（129,165 字节） |
 | 适用系统 | Windows 10 / 11，64 位（x64） |
 | 安装方式 | NSIS 安装程序，可选择安装目录、创建桌面与开始菜单快捷方式；无代码签名，首次运行可能弹出 Windows SmartScreen，选择「更多信息 → 仍要运行」 |
-| 直接下载 | [xbgd-toolbox-setup-1.2.1.exe](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.2.1/xbgd-toolbox-setup-1.2.1.exe) |
+| 直接下载 | [xbgd-toolbox-setup-1.2.2.exe](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.2.2/xbgd-toolbox-setup-1.2.2.exe) |
 
 校验安装包（PowerShell）：
 
 ```powershell
-Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.2.1.exe'
+Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.2.2.exe'
 # 输出应与上表 SHA-512 一致
 ```
 
-`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.2.1.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
+`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.2.2.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
 
 ### 2.2 版本历史
 
 | 版本 | 主要变化 |
 | --- | --- |
-| `v1.2.1`（当前） | 整理公开发行内容，仅保留用户端功能与面向使用者的文档；发布新的版本包 |
+| `v1.2.2`（当前） | 新增发布前 / 发布后自动化验证流程：打包依赖检查、SHA-512 校验、静默安装与真实程序启动冒烟；发布新的版本包 |
+| `v1.2.1` | 整理公开发行内容，仅保留用户端功能与面向使用者的文档；修复自动更新运行时依赖打包，确保安装版可正常启动与自动更新 |
 | `v1.2.0` | 新增「BWiki 图鉴」分区：内嵌星布谷地 BWiki 原站，完整加载按钮功能、攻略、图鉴与图片资源；默认导航与外部站点新增 BWiki 入口 |
 | `v1.1.0` | 取消手机端，仅保留电脑端；新增 GitHub Releases 自动更新；商店界面升级为「同类物品聚合 + 星空码小窗口 + 悬浮筛选按钮」 |
 | `v1.0.0` | 初版：攻略库、格连商店静态快照与星空码、置顶悬浮窗、外部站点 |
@@ -66,7 +67,7 @@ Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.2.1.exe'
 
 ## 三、安装与使用
 
-1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.2.1.exe` 并运行安装。
+1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.2.2.exe` 并运行安装。
 2. 启动「星布谷地工具箱」。顶栏右侧提供：悬浮窗切换、置顶开关、透明度、版本更新、最小化、关闭。
 3. **游戏中查攻略**：点击悬浮窗按钮或按 `Ctrl+Alt+G` 切到悬浮窗；按住顶栏拖动，拖到四边或四角调整大小；开启置顶后固定在普通窗口与窗口化全屏游戏之上。系统托盘也可随时切换模式、置顶、透明度或检查更新。
 4. **查星空码**：进入「格连商店」，上方选中物品类型，下方小窗口显示该类型全部店铺星空码；点击任意星空码复制。右下角「筛选」按钮可调整默认显示数量或一键展开当前物品全部星空码。
@@ -103,8 +104,22 @@ python -m http.server 8000
 npm run package         # 将 assets/ 与 data/ 同步到 desktop/app/ 并生成图标
 npm run desktop         # 同步后启动 Electron 电脑端
 npm run desktop:dist    # 同步后构建 Windows 安装包、latest.yml 与 blockmap
+npm run verify:release  # 发布前验证：校验 latest.yml/SHA-512、app.asar 依赖、启动冒烟
 npm test                # 构建与功能回归检查
 npm run fetch:shop      # 刷新格连商店公开数据快照
+```
+
+### 自动化发布验证
+
+每次发布新版本都会经过两道自动验证，确保安装包能正常打开并使用：
+
+1. **发布前验证（`release.yml`）**：在 Windows Runner 上构建安装包后执行 `node scripts/verify-release.mjs --dist desktop/dist --smoke`，校验 `latest.yml` 与安装包大小/SHA-512 一致、`app.asar` 包含主进程所需运行时依赖（如 `electron-updater`）、并启动打包后的程序完成自检（窗口加载、桌面桥、导航分区、BWiki 容器、版本号），通过后才上传 Release。
+2. **发布后验证（`verify-release.yml`）**：Release 发布后自动从 GitHub 下载公开安装包，校验 SHA-512，静默安装到临时目录，再启动已安装程序执行 `--smoke-test` 冒烟自检，并输出通过/失败报告。
+
+手动验证任意已发布版本：
+
+```bash
+node scripts/verify-release.mjs --tag v1.2.2 --download --install-smoke
 ```
 
 若 `npm run dist` 下载 Electron 或构建辅助包超时，可设置国内镜像：
@@ -124,14 +139,15 @@ npm test
 npm run fetch:shop
 # 3. 提交并打新标签推送，Actions 自动构建并发布新 Release
 git add .
-git commit -m "release: v1.2.1"
-git tag v1.2.1
+git commit -m "release: v1.2.2"
+git tag v1.2.2
 git push origin main --tags
 ```
 
 GitHub Actions 工作流：
 
-- `.github/workflows/release.yml`：推送 `v*` 标签时构建并发布新版本 Release（安装包、`latest.yml` 与 blockmap）。
+- `.github/workflows/release.yml`：推送 `v*` 标签时构建、执行发布前自动化验证并发布新版本 Release（安装包、`latest.yml` 与 blockmap）。
+- `.github/workflows/verify-release.yml`：Release 发布后自动从 GitHub 下载安装包，验证 SHA-512、静默安装并启动已安装程序冒烟自检。
 - `.github/workflows/refresh-shop.yml`：每 6 小时低频采集公开商店快照并同步 `desktop/app/`；无变化时不提交。
 - `.github/workflows/deploy.yml`：可选，将用户端构建发布到 GitHub Pages。
 
@@ -179,9 +195,11 @@ GitHub Actions 工作流：
 ├── scripts/
 │   ├── package.mjs            # 用户端资源与图标同步
 │   ├── verify.mjs             # 构建与功能回归检查
+│   ├── verify-release.mjs     # 发布自动化验证（依赖打包 / SHA-512 / 安装与启动冒烟）
 │   └── fetch-shop.mjs         # 低频快照采集脚本（Node 18+）
 └── .github/workflows/
-    ├── release.yml            # 标签触发：构建并发布 GitHub Release
+    ├── release.yml            # 标签触发：构建、发布前验证并发布 GitHub Release
+    ├── verify-release.yml     # 发布后：下载 Release 安装包并端到端验证
     ├── refresh-shop.yml       # 快照定时刷新
     └── deploy.yml             # 可选：发布到 GitHub Pages
 ```
@@ -192,6 +210,7 @@ GitHub Actions 工作流：
 
 ## 九、常见问题
 
+- **从 GitHub 下载安装包很慢 / 自动更新下载慢**：GitHub Release 资源由海外 CDN 分发，国内网络直连可能受国际出口拥塞、丢包或单 IP 限速影响，多线程也未必改善。可尝试：切换网络（手机热点 / 其他运营商 / 有线）、改用 IPv4（`curl -4`）或更换 DNS 获取更近节点、在 Releases 页复制下载链接后使用可靠的反向代理镜像（如 ghproxy 类服务，务必核对页面 SHA-512）、使用支持断点续传的工具并限制 4–8 个连接（连接过多可能触发 GitHub 限流）。安装版内置的自动更新在安装过旧版本时会利用 blockmap 做差量下载，通常比首次完整下载更快。下载完成后请用 `Get-FileHash -Algorithm SHA512` 核对上表 SHA-512。
 - **自动更新检查失败**：确认网络可访问 `github.com`；企业网络或代理环境可能拦截 GitHub Release 下载。工具箱仍可离线使用内置快照，也可手动从 Releases 页下载最新安装包覆盖安装。
 - **更新完成后游戏被切到前台**：安装完成会重启程序；若正在游戏，可关闭「下载完成后自动安装并重启」，改在退出程序时自动安装，或点击「立即更新并安装」自行选择时机。
 - **BWiki 图鉴空白或加载较慢**：BWiki 为实时在线站点，请检查网络后点击工具栏「刷新」或「在浏览器打开」；站内登录/新窗口链接会在应用内弹窗打开。

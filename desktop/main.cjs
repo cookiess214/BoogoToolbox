@@ -15,6 +15,13 @@ const http = require('node:http');
 const fs = require('node:fs');
 const nodePath = require('node:path');
 
+// 发布自动化验证：--smoke-test 会使用隔离的临时 userData，加载页面完成自检后退出；正常启动不受影响
+const SMOKE_TEST = process.argv.includes('--smoke-test');
+const SMOKE_REPORT = (process.argv.find((a) => a.startsWith('--smoke-report=')) || '').slice('--smoke-report='.length);
+if (SMOKE_TEST) {
+  try { app.setPath('userData', nodePath.join(app.getPath('temp'), `xbgd-smoke-${process.pid}`)); } catch { /* ignore */ }
+}
+
 const APP_DIR = nodePath.join(__dirname, 'app');
 const STATE_FILE = nodePath.join(app.getPath('userData'), 'window-state.json');
 const UPDATE_PREFS_FILE = nodePath.join(app.getPath('userData'), 'update-prefs.json');
@@ -452,6 +459,64 @@ function registerIpc() {
   ipcMain.handle('update:install', () => installUpdate());
 }
 
+// 自动化冒烟自检：真实打包后的主进程启动 → 创建窗口 → 加载用户端页面 → 检查桌面桥、导航与 BWiki 容器 → 写报告并退出
+function runSmokeTest(win) {
+  const reportPath = SMOKE_REPORT ? nodePath.resolve(SMOKE_REPORT) : '';
+  const finish = (report, code) => {
+    try {
+      if (reportPath) {
+        fs.mkdirSync(nodePath.dirname(reportPath), { recursive: true });
+        fs.writeFileSync(reportPath, JSON.stringify(report, null, 2), 'utf8');
+      } else {
+        console.log(JSON.stringify(report));
+      }
+    } catch { /* ignore */ }
+    setTimeout(() => app.exit(code), 150);
+  };
+  const timer = setTimeout(() => finish({ ok: false, error: 'smoke-timeout', appVersion: app.getVersion() }, 1), 25000);
+  win.webContents.once('did-fail-load', (_e, code, desc) => {
+    clearTimeout(timer);
+    finish({ ok: false, error: `did-fail-load ${code} ${desc}`, appVersion: app.getVersion() }, 1);
+  });
+  win.webContents.once('did-finish-load', async () => {
+    try {
+      const info = await win.webContents.executeJavaScript(`(async () => {
+        const waitFor = async (fn, timeout = 8000) => {
+          const start = Date.now();
+          while (Date.now() - start < timeout) {
+            const v = fn();
+            if (v) return v;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          return null;
+        };
+        await waitFor(() => document.querySelectorAll('#nav .nav-item').length >= 3);
+        const navs = [...document.querySelectorAll('#nav .nav-item')].map((a) => a.textContent.trim());
+        location.hash = '#wiki';
+        await waitFor(() => document.getElementById('wiki-frame'));
+        const frame = document.getElementById('wiki-frame');
+        return {
+          title: document.title,
+          navs,
+          hasBridge: Boolean(window.desktopBridge),
+          version: window.desktopBridge ? await window.desktopBridge.getAppVersion() : '',
+          wikiFrame: frame ? frame.getAttribute('src') : '',
+          viewport: { w: innerWidth, h: innerHeight },
+        };
+      })()`);
+      clearTimeout(timer);
+      const ok = Boolean(info && info.hasBridge)
+        && info.navs.includes('首页') && info.navs.includes('格连商店') && info.navs.includes('BWiki 图鉴')
+        && String(info.wikiFrame || '').includes('wiki.biligame.com/xbgd/')
+        && info.version === app.getVersion();
+      finish({ ok, appVersion: app.getVersion(), ...info }, ok ? 0 : 1);
+    } catch (err) {
+      clearTimeout(timer);
+      finish({ ok: false, error: String((err && err.message) || err), appVersion: app.getVersion() }, 1);
+    }
+  });
+}
+
 async function main() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   const state = loadState();
@@ -460,6 +525,10 @@ async function main() {
   serverUrl = await startServer(APP_DIR);
   registerIpc();
   createDesktopWindow(state);
+  if (SMOKE_TEST) {
+    runSmokeTest(desktopWin);
+    return;
+  }
   createTray();
   setupAutoUpdater();
   globalShortcut.register('Ctrl+Alt+G', () => switchMode(currentMode === 'floating' ? 'desktop' : 'floating'));

@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -26,8 +25,18 @@ jobs:
         working-directory: desktop
       - name: 构建用户端资源
         run: node scripts/package.mjs
-      - name: 构建并发布 GitHub Release
+      - name: 构建 Windows 安装包与 latest.yml
+        run: npm run dist
         working-directory: desktop
+      - name: 发布前自动化验证（依赖打包 / SHA-512 / 启动冒烟）
+        run: node scripts/verify-release.mjs --dist desktop/dist --smoke
+      - name: 发布到 GitHub Release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run dist -- --publish always
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --title "星布谷地工具箱 $tag" --generate-notes --latest
+          fi
+          gh release upload "$tag" desktop/dist/xbgd-toolbox-setup-*.exe desktop/dist/latest.yml desktop/dist/*.blockmap --clobber
