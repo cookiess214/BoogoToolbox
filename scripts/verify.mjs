@@ -65,9 +65,12 @@ check('3. 只读 Wiki 页面系统（门户 / 搜索 / 文章 / 原站窗口）�
   assert.ok(wikiJs.includes('wiki-site-frame'));
   assert.ok(wikiJs.includes('openLightbox'));
   assert.ok(wikiJs.includes('data-wiki-origin'));
+  assert.ok(wikiJs.includes('data-wiki-back'), 'Wiki 顶部栏应提供返回按钮');
+  assert.ok(wikiJs.includes('.xbgd-it') && wikiJs.includes('.xbgd-icon'), '应为无内联样式的原站物品模板提供样式');
   assert.ok(!/action=edit|veaction=edit/.test(wikiJs.replace(/action=\(edit\|history\|purge\)/g, '')));
   const wikiCss = read(join(out, 'assets', 'wiki.css'));
   assert.ok(wikiCss.includes('.wk-hero') && wikiCss.includes('@media (max-width: 720px)'));
+  assert.ok(wikiCss.includes('.wk-back') && wikiCss.includes('--wk-bar-1'), 'Wiki 应使用 BWiki 棕金奶油主题并包含返回按钮样式');
 });
 
 check('4. 桌面宿主支持 BWiki 内嵌会话与弹窗', () => {

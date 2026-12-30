@@ -23,37 +23,38 @@
 
 ## 二、当前版本资源说明
 
-### 2.1 版本 v1.3.0
+### 2.1 版本 v1.4.0
 
 每次更新都会递增版本号并发布新的 GitHub Release 版本包。
 
 | 资源 | 内容 |
 | --- | --- |
-| 版本号 | `1.3.0` |
-| 发布标签 | `v1.3.0` |
-| 安装包 | `xbgd-toolbox-setup-1.3.0.exe` |
+| 版本号 | `1.4.0` |
+| 发布标签 | `v1.4.0` |
+| 安装包 | `xbgd-toolbox-setup-1.4.0.exe` |
 | 更新元数据 | `latest.yml`（版本号、安装包文件名、SHA-512、文件大小、发布时间） |
-| 安装包大小 | 122,036,626 字节（约 116.38 MiB） |
-| 安装包 SHA-512 | `IVYek/MiWdkzQPOxfgOw+RJTG4QR16ssfr4kslHvGfIm2WiUl3kWEG3dd5RIIUGpdQUnzoJ4f8ZrINt/56jFpg==` |
-| 差量更新索引 | `xbgd-toolbox-setup-1.3.0.exe.blockmap`（129,323 字节） |
+| 安装包大小 | 122,039,135 字节（约 116.39 MiB） |
+| 安装包 SHA-512 | `DGZrs3tieaSrHx+M8Mjo5WhtK2YqyRBmgoghbm4qW/RoZH3Hbhv5qgatGr8OZ+bhQI2C0vtTGKdzZV9pbr43tQ==` |
+| 差量更新索引 | `xbgd-toolbox-setup-1.4.0.exe.blockmap`（129,323 字节） |
 | 适用系统 | Windows 10 / 11，64 位（x64） |
 | 安装方式 | NSIS 安装程序，可选择安装目录、创建桌面与开始菜单快捷方式；无代码签名，首次运行可能弹出 Windows SmartScreen，选择「更多信息 → 仍要运行」 |
-| 直接下载 | [xbgd-toolbox-setup-1.3.0.exe](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.3.0/xbgd-toolbox-setup-1.3.0.exe) |
+| 直接下载 | [xbgd-toolbox-setup-1.4.0.exe](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.4.0/xbgd-toolbox-setup-1.4.0.exe) |
 
 校验安装包（PowerShell）：
 
 ```powershell
-Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.3.0.exe'
+Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.4.0.exe'
 # 输出应与上表 SHA-512 一致
 ```
 
-`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.3.0.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
+`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.4.0.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
 
 ### 2.2 版本历史
 
 | 版本 | 主要变化 |
 | --- | --- |
-| `v1.3.0`（当前） | 新增只读 Wiki 页面系统：门户、搜索、文章页（目录、图片灯箱、原站内联样式保留）与「原站窗口」回退；桌面端与移动端响应式适配；发布新的版本包 |
+| `v1.4.0`（当前） | 参考 BWiki 原站重绘 UI：BWiki 棕金奶油主题、Wiki 返回按钮、物品图鉴卡片模板（`.xbgd-it` 等）完整样式；门户 / 搜索 / 文章 / 原站窗口统一视觉并适配移动端；发布新的版本包 |
+| `v1.3.0` | 新增只读 Wiki 页面系统：门户、搜索、文章页（目录、图片灯箱、原站内联样式保留）与「原站窗口」回退；桌面端与移动端响应式适配 |
 | `v1.2.3` | 完善发布前 / 发布后自动化验证流程并修复 CI 发布顺序：草稿上传完成后再发布、`--publish never` 构建、真实程序启动冒烟与静默安装验证 |
 | `v1.2.2` | 首次加入发布自动化验证脚本（`verify-release.mjs`）与 `--smoke-test` 启动冒烟自检，导入发布前后验证工作流 |
 | `v1.2.1` | 整理公开发行内容，仅保留用户端功能与面向使用者的文档；修复自动更新运行时依赖打包，确保安装版可正常启动与自动更新 |
@@ -69,11 +70,11 @@ Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.3.0.exe'
 
 ## 三、安装与使用
 
-1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.3.0.exe` 并运行安装。
+1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.4.0.exe` 并运行安装。
 2. 启动「星布谷地工具箱」。顶栏右侧提供：悬浮窗切换、置顶开关、透明度、版本更新、最小化、关闭。
 3. **游戏中查攻略**：点击悬浮窗按钮或按 `Ctrl+Alt+G` 切到悬浮窗；按住顶栏拖动，拖到四边或四角调整大小；开启置顶后固定在普通窗口与窗口化全屏游戏之上。系统托盘也可随时切换模式、置顶、透明度或检查更新。
 4. **查星空码**：进入「格连商店」，上方选中物品类型，下方小窗口显示该类型全部店铺星空码；点击任意星空码复制。右下角「筛选」按钮可调整默认显示数量或一键展开当前物品全部星空码。
-5. **BWiki 图鉴（只读 Wiki 页面系统）**：进入「BWiki 图鉴」进入只读 Wiki 门户，可按分类进入植物、生物、菜肴、家具、服饰、友邻等页面并站内搜索；文章页保留原 Wiki 的白纸内容区、蓝色链接、目录盒、信息框与图片，点击图片可放大查看。页面仅只读浏览，不含登录、注册或编辑；遇到筛选器等无法直接转换的交互内容时，点击「原站窗口」即可在绘制好的窗口内加载 BWiki 原始页面。桌面端与移动端（含网页端窄屏浏览器）均采用响应式布局。
+5. **BWiki 图鉴（只读 Wiki 页面系统）**：进入「BWiki 图鉴」进入只读 Wiki 门户，可按分类进入植物、生物、菜肴、家具、服饰、友邻等页面并站内搜索；界面参考原站采用 BWiki 棕金奶油主题（深棕标题栏、奶油纸面、金色徽章与圆角资料卡片），文章页保留原 Wiki 的白纸内容区、蓝色链接、目录盒、信息框与物品图鉴模板，顶部提供「返回」按钮，点击图片可放大查看。页面仅只读浏览，不含登录、注册或编辑；遇到筛选器等无法直接转换的交互内容时，点击「原站窗口」即可在绘制好的窗口内加载 BWiki 原始页面。桌面端与移动端（含网页端窄屏浏览器）均采用响应式布局。
 6. **搜索**：在顶栏搜索框输入关键词，使用上下方向键选择结果，回车打开。
 
 > 说明：Windows 下极少数采用「独占全屏」模式的游戏会接管显示层级，任何常规窗口都无法叠加；把游戏切换为「无边框窗口 / 窗口化全屏」即可正常置顶。
@@ -121,7 +122,7 @@ npm run fetch:shop      # 刷新格连商店公开数据快照
 手动验证任意已发布版本：
 
 ```bash
-node scripts/verify-release.mjs --tag v1.3.0 --download --install-smoke
+node scripts/verify-release.mjs --tag v1.4.0 --download --install-smoke
 ```
 
 若 `npm run dist` 下载 Electron 或构建辅助包超时，可设置国内镜像：
@@ -141,8 +142,8 @@ npm test
 npm run fetch:shop
 # 3. 提交并打新标签推送，Actions 自动构建并发布新 Release
 git add .
-git commit -m "release: v1.3.0"
-git tag v1.3.0
+git commit -m "release: v1.4.0"
+git tag v1.4.0
 git push origin main --tags
 ```
 

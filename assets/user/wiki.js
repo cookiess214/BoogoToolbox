@@ -46,6 +46,7 @@ const cache = new Map();
 let mountSeq = 0;
 let pendingAnchor = '';
 let activeRoot = null;
+let activeRoute = { view: 'portal' };
 
 function safeDecode(value) {
   try { return decodeURIComponent(value); } catch { return value; }
@@ -152,6 +153,7 @@ export function renderWikiShell() {
 function topbar({ breadcrumb = '', showSearch = true, searchQuery = '', actions = '' } = {}) {
   return `<div class="wk-topbar">
     <div class="wk-topbar-inner">
+      <button class="wk-back" type="button" data-wiki-back aria-label="返回上一页" title="返回上一页">${icon('arrowLeft', 16)}<span>返回</span></button>
       <a class="wk-brand" href="#wiki" aria-label="返回 Wiki 首页">
         <span class="wk-brand-mark">${icon('globe', 16)}</span>
         <span class="wk-brand-text"><strong>星布谷地 WIKI</strong><small>只读浏览</small></span>
@@ -487,6 +489,99 @@ details { margin: .5em 0; }
   .wikitable { display: block; overflow-x: auto; white-space: nowrap; }
   .wikitable td, .wikitable th { white-space: normal; min-width: 80px; }
 }
+/* ===== BWiki 棕金奶油主题（对齐原站视觉）===== */
+:host { background: #fffdf7; color: #3f2c18; }
+a { color: #3366b8; }
+h1, h2, h3, h4, h5, h6 { color: #5a3517; }
+h2 { border-bottom-color: #c9ad82; }
+h3 { border-bottom-color: #e6d5b7; }
+.wikitable { border-color: #c9ad82; background: #f9f1e2; }
+.wikitable > tbody > tr > th, .wikitable > tr > th { background: #efdfc4; border-color: #c9ad82; }
+.wikitable > tbody > tr > td, .wikitable > tr > td { border-color: #d8c19c; }
+table.infobox, .infobox { background: #f9f1e2; border-color: #c9ad82; }
+.infobox th, .infobox td { border-top-color: #e6d5b7; }
+.infobox th { background: #efdfc4; }
+.thumbinner { border-color: #d3b98f; background: #f9f1e2; }
+.thumbcaption { color: #7a6548; }
+blockquote { background: #f9f1e2; border-left-color: #d8b97f; color: #6b5235; }
+code, pre { background: #f8efe0; border-color: #ead9bd; }
+hr { border-top-color: #c9ad82; }
+/* 物品图鉴模板（.xbgd-it），对应原站棕金卡片布局 */
+.xbgd-it { margin: 10px 0 18px; border-radius: 16px; overflow: hidden; background: #fbf5e9; border: 1px solid #e2cfa9; box-shadow: 0 6px 18px rgba(101, 64, 25, .08); }
+.xbgd-it-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0; padding: 10px 16px; color: #fff7e8; background: repeating-linear-gradient(135deg, rgba(255,255,255,.04) 0 8px, transparent 8px 16px), linear-gradient(135deg, #6f431f 0%, #8b5a2c 55%, #7a4a22 100%); border-radius: 14px 14px 0 0; }
+.xbgd-it-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; font-weight: 700; line-height: 1.2; }
+.xbgd-it-no { font-size: 15px; font-weight: 800; letter-spacing: .04em; color: #ffe1a8; font-variant-numeric: tabular-nums; }
+.xbgd-it-q { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 26px; flex: none; vertical-align: middle; border-radius: 6px; }
+.xbgd-it-q-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.xbgd-it-q-bg img { width: 100%; height: 100%; object-fit: contain; max-width: none; }
+.xbgd-it-q-star { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.xbgd-it-q-star img { width: 15px; height: 15px; object-fit: contain; max-width: none; }
+.xbgd-it-q--r1 { background: linear-gradient(180deg, #e6e8ea, #b9c0c6); }
+.xbgd-it-q--r2 { background: linear-gradient(180deg, #c9ecb8, #7fbd6a); }
+.xbgd-it-q--r3 { background: linear-gradient(180deg, #bfe0ff, #6da9e8); }
+.xbgd-it-q--r4 { background: linear-gradient(180deg, #e2ccff, #a47be0); }
+.xbgd-it-q--r5 { background: linear-gradient(180deg, #ffe9a8, #e7a937); }
+.xbgd-it-name { font-size: 19px; font-weight: 700; color: #fffdf7; letter-spacing: .02em; }
+.xbgd-it-kind { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: #ffe9c4; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); }
+.xbgd-it-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.xbgd-it-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.xbgd-it-badge.xbgd-it-score, .xbgd-it-score { color: #5b3415; background: linear-gradient(180deg, #ffd771, #f0aa2f); box-shadow: inset 0 0 0 1px rgba(255,255,255,.45), 0 1px 2px rgba(0,0,0,.18); }
+.xbgd-it-score img { width: 14px; height: 15px; max-width: none; }
+.xbgd-it-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; padding: 18px 18px 14px; background: linear-gradient(180deg, #fdf8ee, #faf3e4); }
+.xbgd-it-pic { display: flex; align-items: flex-start; justify-content: center; padding: 4px 0; }
+.xbgd-item-art { max-width: 100%; }
+.xbgd-item-art img { max-width: none; }
+.xbgd-it-main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.xbgd-it-desc { border: 1px solid #e4d3b2; border-radius: 12px; background: #f6ead4; padding: 12px 14px; color: #4c3a26; font-size: 13.5px; line-height: 1.75; }
+.xbgd-it-power { font-size: 14.5px; font-weight: 700; color: #4a2d12; margin-bottom: 4px; }
+.xbgd-it-rows { display: flex; flex-direction: column; gap: 6px; }
+.xbgd-it-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 36px; padding: 6px 14px; border-radius: 10px; background: #f4e9d5; }
+.xbgd-it-k { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 13px; font-weight: 600; color: #6a4c2c; }
+.xbgd-it-v { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13.5px; color: #3f2a15; word-break: break-word; }
+.xbgd-it-sec { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; font-size: 13.5px; font-weight: 700; color: #6a4c2c; letter-spacing: .02em; }
+.xbgd-it-sec::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #d99a2b; flex: none; }
+.xbgd-it-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.xbgd-it-way { display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 10px; border: 1px solid #e0c79a; background: linear-gradient(180deg, #f6e8cb, #eedcb8); color: #5b3b18; font-size: 13px; font-weight: 600; }
+.xbgd-it-way::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #c98a25; flex: none; }
+.xbgd-it-tag { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; background: #fffaf0; border: 1px solid #d9c19a; color: #5b3b18; font-size: 12px; font-weight: 600; }
+.xbgd-it-price { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #4a3218; }
+.xbgd-it-price img { width: 18px; height: 18px; border-radius: 50%; max-width: none; }
+.xbgd-it-notes { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.xbgd-it-note { padding: 10px 14px; border-radius: 12px; border: 1px dashed #d8bf95; background: #f6ead4; color: #55412a; font-size: 13.5px; line-height: 1.75; }
+.xbgd-it-note-t { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 700; color: #6a4c2c; }
+.xbgd-it-note-t::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #d99a2b; }
+/* 物品/生长阶段小图标模板（.xbgd-icon） */
+.xbgd-icon { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; margin: 2px 3px; max-width: 100%; }
+.xbgd-icon-disc { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: none; border-radius: 50%; overflow: hidden; border: 1.5px solid #d2b384; background: #fffaf0; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.xbgd-icon-disc img { width: 100%; height: 100%; object-fit: contain; max-width: none; }
+.xbgd-icon-name { font-size: 12.5px; line-height: 1.35; word-break: break-word; }
+.xbgd-icon--xs .xbgd-icon-disc { width: 22px; height: 22px; }
+.xbgd-icon--s .xbgd-icon-disc { width: 28px; height: 28px; }
+.xbgd-icon--m .xbgd-icon-disc { width: 40px; height: 40px; }
+.xbgd-icon--l .xbgd-icon-disc { width: 52px; height: 52px; }
+.xbgd-r1 .xbgd-icon-disc { border-color: #a9b0b6; background: #f3f4f5; }
+.xbgd-r2 .xbgd-icon-disc { border-color: #7cb46a; background: #f0f8ec; }
+.xbgd-r3 .xbgd-icon-disc { border-color: #6b9fd8; background: #eef5fc; }
+.xbgd-r4 .xbgd-icon-disc { border-color: #9a78d2; background: #f4effb; }
+.xbgd-r5 .xbgd-icon-disc { border-color: #d99a2b; background: #fdf2d6; }
+@media (max-width: 720px) {
+  .xbgd-it-body { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 12px 12px; }
+  .xbgd-it-pic { justify-content: center; }
+  .xbgd-it-head { padding: 9px 12px; border-radius: 12px 12px 0 0; }
+  .xbgd-it-name { font-size: 17px; }
+  .xbgd-it-badges { width: 100%; margin-left: 0; }
+  .xbgd-it-row { grid-template-columns: 88px minmax(0, 1fr); padding: 6px 10px; gap: 8px; }
+  .xbgd-it-k { font-size: 12.5px; }
+  .xbgd-it-v { font-size: 13px; }
+}
+/* 清理原站白色占位图标/坏图，改用统一的棕金图标表达，避免出现破图与白色方块 */
+img.wiki-img.is-broken { display: none !important; }
+.xbgd-it-q-bg img, .xbgd-it-q-star img { display: none !important; }
+.xbgd-it-q::after { content: "★"; position: relative; z-index: 1; color: #fff9ea; font-size: 14px; line-height: 1; text-shadow: 0 1px 1px rgba(92, 53, 22, .4); }
+.xbgd-it-score img { display: none !important; }
+.xbgd-it-score::before { content: "★"; font-size: 12px; line-height: 1; color: #6b3a0e; }
+.xbgd-it-k .xbgd-icon, .xbgd-it-k img { display: none !important; }
+.xbgd-it-pic .xbgd-item-art { border-radius: 50%; background: radial-gradient(circle at 50% 48%, #fff8e6 0 38%, #f7e0ae 39% 48%, #ecc27a 49% 56%, rgba(236, 194, 122, 0) 57%); }
 `;
 
 function buildToc(shadow) {
@@ -797,6 +892,13 @@ function bindRootEvents(root, route, reload) {
       return;
     }
     // 3) 工具按钮
+    if (target.closest('[data-wiki-back]')) {
+      event.preventDefault();
+      const isPortal = (route?.view || 'portal') === 'portal';
+      if (window.history.length > 1) window.history.back();
+      else location.hash = isPortal ? '#home' : '#wiki';
+      return;
+    }
     if (target.closest('[data-wiki-random]')) { event.preventDefault(); goRandom(); return; }
     if (target.closest('[data-wiki-refresh]')) { event.preventDefault(); reload(true); return; }
     if (target.closest('[data-wiki-retry]')) { event.preventDefault(); reload(true); return; }
@@ -866,6 +968,7 @@ export function mountWiki(root, route) {
   activeRoot = currentRoot;
   const seq = ++mountSeq;
   const currentRoute = route || { view: 'portal' };
+  activeRoute = currentRoute;
   const reload = (force = false) => {
     if (activeRoot === currentRoot) loadView(currentRoot, currentRoute, { force });
   };
