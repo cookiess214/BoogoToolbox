@@ -14,7 +14,7 @@
 | 全站即时搜索 | 按 `/` 聚焦，联合检索攻略、商店条目、星空码、图片、公告与外部站点并高亮命中 |
 | 格连商店 | 按物品名聚合同类物品：上方物品类型列表，下方星空码小窗口；点击类型即列出该物品全部店铺星空码，点击星空码一键复制 |
 | 星空码显示设置 | 右下角悬浮「筛选」按钮：可设置小窗口默认显示数量（8 / 12 / 20 / 40 / 60 或自定义 1–200）、一键展开/收起当前物品全部星空码、切换类型排序；偏好自动保存 |
-| BWiki 图鉴 | 内置「BWiki 图鉴」分区，内嵌 [星布谷地 BWiki](https://wiki.biligame.com/xbgd/首页) 原站：导航、搜索、按钮、攻略、图鉴数据与全部图片资源实时加载，交互与原站一致；支持刷新与在浏览器打开 |
+| BWiki 图鉴（只读 Wiki 页面系统） | 内嵌式 Wiki 阅读体验：门户分类入口、站内搜索、文章页（目录、信息框、表格、图鉴与图片灯箱、原站内联样式保留）均实时读取自 [星布谷地 BWiki](https://wiki.biligame.com/xbgd/首页) 公开接口，仅只读浏览（无登录、注册、编辑）；无法直接转换的交互式页面可通过「原站窗口」在工具箱内加载 BWiki 原始网页；桌面端与移动端均可正常浏览 |
 | 置顶悬浮窗 | `Ctrl+Alt+G` 或顶栏按钮切换；悬浮窗固定在普通窗口与窗口化全屏游戏之上，无边框可拖动、八向调整大小（最小 300×240px）、透明度 40%–100%、记忆位置与尺寸 |
 | 攻略库与图集 | 按分类浏览攻略卡片与图文详情；图片图集展示配图与说明 |
 | 外部站点 | 按分组直达星光小站等常用工具与社区页面 |
@@ -23,37 +23,38 @@
 
 ## 二、当前版本资源说明
 
-### 2.1 版本 v1.2.3
+### 2.1 版本 v1.3.0
 
 每次更新都会递增版本号并发布新的 GitHub Release 版本包。
 
 | 资源 | 内容 |
 | --- | --- |
-| 版本号 | `1.2.3` |
-| 发布标签 | `v1.2.3` |
-| 安装包 | `xbgd-toolbox-setup-1.2.3.exe` |
+| 版本号 | `1.3.0` |
+| 发布标签 | `v1.3.0` |
+| 安装包 | `xbgd-toolbox-setup-1.3.0.exe` |
 | 更新元数据 | `latest.yml`（版本号、安装包文件名、SHA-512、文件大小、发布时间） |
-| 安装包大小 | 122,022,490 字节（约 116.37 MiB） |
-| 安装包 SHA-512 | `DRYNlY8/GO9YlqycJGht2ynN5mRxOx0zEnFdhGbWHIA02VngPPQy5srg0Pxcz86vhZ1ArZFIcjFvTG+tJ8C9eg==` |
-| 差量更新索引 | `xbgd-toolbox-setup-1.2.3.exe.blockmap`（129,194 字节） |
+| 安装包大小 | 122,036,626 字节（约 116.38 MiB） |
+| 安装包 SHA-512 | `IVYek/MiWdkzQPOxfgOw+RJTG4QR16ssfr4kslHvGfIm2WiUl3kWEG3dd5RIIUGpdQUnzoJ4f8ZrINt/56jFpg==` |
+| 差量更新索引 | `xbgd-toolbox-setup-1.3.0.exe.blockmap`（129,323 字节） |
 | 适用系统 | Windows 10 / 11，64 位（x64） |
 | 安装方式 | NSIS 安装程序，可选择安装目录、创建桌面与开始菜单快捷方式；无代码签名，首次运行可能弹出 Windows SmartScreen，选择「更多信息 → 仍要运行」 |
-| 直接下载 | [xbgd-toolbox-setup-1.2.3.exe](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.2.3/xbgd-toolbox-setup-1.2.3.exe) |
+| 直接下载 | [xbgd-toolbox-setup-1.3.0.exe](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.3.0/xbgd-toolbox-setup-1.3.0.exe) |
 
 校验安装包（PowerShell）：
 
 ```powershell
-Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.2.3.exe'
+Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.3.0.exe'
 # 输出应与上表 SHA-512 一致
 ```
 
-`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.2.3.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
+`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.3.0.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
 
 ### 2.2 版本历史
 
 | 版本 | 主要变化 |
 | --- | --- |
-| `v1.2.3`（当前） | 完善发布前 / 发布后自动化验证流程并修复 CI 发布顺序：草稿上传完成后再发布、`--publish never` 构建、真实程序启动冒烟与静默安装验证；发布新的版本包 |
+| `v1.3.0`（当前） | 新增只读 Wiki 页面系统：门户、搜索、文章页（目录、图片灯箱、原站内联样式保留）与「原站窗口」回退；桌面端与移动端响应式适配；发布新的版本包 |
+| `v1.2.3` | 完善发布前 / 发布后自动化验证流程并修复 CI 发布顺序：草稿上传完成后再发布、`--publish never` 构建、真实程序启动冒烟与静默安装验证 |
 | `v1.2.2` | 首次加入发布自动化验证脚本（`verify-release.mjs`）与 `--smoke-test` 启动冒烟自检，导入发布前后验证工作流 |
 | `v1.2.1` | 整理公开发行内容，仅保留用户端功能与面向使用者的文档；修复自动更新运行时依赖打包，确保安装版可正常启动与自动更新 |
 | `v1.2.0` | 新增「BWiki 图鉴」分区：内嵌星布谷地 BWiki 原站，完整加载按钮功能、攻略、图鉴与图片资源；默认导航与外部站点新增 BWiki 入口 |
@@ -68,11 +69,11 @@ Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.2.3.exe'
 
 ## 三、安装与使用
 
-1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.2.3.exe` 并运行安装。
+1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.3.0.exe` 并运行安装。
 2. 启动「星布谷地工具箱」。顶栏右侧提供：悬浮窗切换、置顶开关、透明度、版本更新、最小化、关闭。
 3. **游戏中查攻略**：点击悬浮窗按钮或按 `Ctrl+Alt+G` 切到悬浮窗；按住顶栏拖动，拖到四边或四角调整大小；开启置顶后固定在普通窗口与窗口化全屏游戏之上。系统托盘也可随时切换模式、置顶、透明度或检查更新。
 4. **查星空码**：进入「格连商店」，上方选中物品类型，下方小窗口显示该类型全部店铺星空码；点击任意星空码复制。右下角「筛选」按钮可调整默认显示数量或一键展开当前物品全部星空码。
-5. **BWiki 图鉴**：进入「BWiki 图鉴」即可在工具箱内浏览星布谷地 BWiki 首页，顶部导航、图鉴入口、搜索框、活动横幅与图片均与原站一致；工具栏提供「刷新」与「在浏览器打开」，站内新窗口链接或登录流程会在应用内弹窗中打开（共享登录 Cookie）。
+5. **BWiki 图鉴（只读 Wiki 页面系统）**：进入「BWiki 图鉴」进入只读 Wiki 门户，可按分类进入植物、生物、菜肴、家具、服饰、友邻等页面并站内搜索；文章页保留原 Wiki 的白纸内容区、蓝色链接、目录盒、信息框与图片，点击图片可放大查看。页面仅只读浏览，不含登录、注册或编辑；遇到筛选器等无法直接转换的交互内容时，点击「原站窗口」即可在绘制好的窗口内加载 BWiki 原始页面。桌面端与移动端（含网页端窄屏浏览器）均采用响应式布局。
 6. **搜索**：在顶栏搜索框输入关键词，使用上下方向键选择结果，回车打开。
 
 > 说明：Windows 下极少数采用「独占全屏」模式的游戏会接管显示层级，任何常规窗口都无法叠加；把游戏切换为「无边框窗口 / 窗口化全屏」即可正常置顶。
@@ -120,7 +121,7 @@ npm run fetch:shop      # 刷新格连商店公开数据快照
 手动验证任意已发布版本：
 
 ```bash
-node scripts/verify-release.mjs --tag v1.2.3 --download --install-smoke
+node scripts/verify-release.mjs --tag v1.3.0 --download --install-smoke
 ```
 
 若 `npm run dist` 下载 Electron 或构建辅助包超时，可设置国内镜像：
@@ -140,8 +141,8 @@ npm test
 npm run fetch:shop
 # 3. 提交并打新标签推送，Actions 自动构建并发布新 Release
 git add .
-git commit -m "release: v1.2.3"
-git tag v1.2.3
+git commit -m "release: v1.3.0"
+git tag v1.3.0
 git push origin main --tags
 ```
 
@@ -163,11 +164,11 @@ GitHub Actions 工作流：
   - 不访问任何后台接口、登录态或私有数据，也不保存 `author_uid` 等个人标识字段。
 - 公开内容仅用于《星布谷地》相关查询与个人工具开发，不涉及账号凭证、现金交易或账号买卖；批量获取需控制频率。
 
-### 6.2 BWiki 图鉴
+### 6.2 BWiki 只读 Wiki 页面系统
 
-- BWiki 页面通过内嵌方式实时加载自 `https://wiki.biligame.com/xbgd/首页`，页面内容、按钮功能、图鉴数据与图片资源版权归原站及作者所有。
-- 工具箱仅做在线内嵌展示，不在本地镜像、缓存或改写 BWiki 内容；图片来自 `patchwiki.biligame.com` 等原站域名。
-- 需要网络可访问 `wiki.biligame.com`；若内嵌受限，可使用工具栏「在浏览器打开」。
+- 门户、搜索、文章页与图片均通过 BWiki 公开 MediaWiki 接口（`https://wiki.biligame.com/xbgd/api.php`，`origin=*` 跨域只读）实时读取，页面 HTML 在影子 DOM 中净化渲染并保留原站内联样式；仅提供只读浏览，不包含登录、注册、编辑、历史或评论功能。
+- 对于依赖页面脚本的筛选器、轮播、选项卡等无法直接转换的交互内容，点击「原站窗口」会在独立窗口内加载 BWiki 原始页面；原站页面内容、按钮与图片资源版权归原站及作者所有。
+- 工具箱不在本地镜像或改写 BWiki 内容；图片来自 `patchwiki.biligame.com` 等原站域名，需要网络可访问 `wiki.biligame.com`。
 
 ## 七、目录结构
 
@@ -177,11 +178,13 @@ GitHub Actions 工作流：
 ├── package.json               # 脚本与版本
 ├── README.md                  # 面向使用者的项目与版本说明
 ├── assets/
-│   ├── user/user.js           # 用户端交互逻辑
+│   ├── user/user.js           # 用户端交互与路由（含 wiki 路由分发）
+│   ├── user/wiki.js           # 只读 Wiki 页面系统（BWiki API、净化、影子 DOM、原站窗口）
 │   ├── store.js               # 配置读写、跨窗口实时同步
 │   ├── data.js                # 快照加载、索引与在线补查
 │   ├── client.js              # 悬浮窗控制与自动更新界面
 │   ├── styles.css             # 设计令牌、桌面与悬浮窗样式
+│   ├── wiki.css               # Wiki 门户/文章/搜索/原站窗口/移动端响应式样式
 │   ├── icons.js               # 1.5px 线性 SVG 图标集
 │   └── img/                   # 默认攻略配图（SVG）
 ├── data/
@@ -214,6 +217,7 @@ GitHub Actions 工作流：
 - **从 GitHub 下载安装包很慢 / 自动更新下载慢**：GitHub Release 资源由海外 CDN 分发，国内网络直连可能受国际出口拥塞、丢包或单 IP 限速影响，多线程也未必改善。可尝试：切换网络（手机热点 / 其他运营商 / 有线）、改用 IPv4（`curl -4`）或更换 DNS 获取更近节点、在 Releases 页复制下载链接后使用可靠的反向代理镜像（如 ghproxy 类服务，务必核对页面 SHA-512）、使用支持断点续传的工具并限制 4–8 个连接（连接过多可能触发 GitHub 限流）。安装版内置的自动更新在安装过旧版本时会利用 blockmap 做差量下载，通常比首次完整下载更快。下载完成后请用 `Get-FileHash -Algorithm SHA512` 核对上表 SHA-512。
 - **自动更新检查失败**：确认网络可访问 `github.com`；企业网络或代理环境可能拦截 GitHub Release 下载。工具箱仍可离线使用内置快照，也可手动从 Releases 页下载最新安装包覆盖安装。
 - **更新完成后游戏被切到前台**：安装完成会重启程序；若正在游戏，可关闭「下载完成后自动安装并重启」，改在退出程序时自动安装，或点击「立即更新并安装」自行选择时机。
-- **BWiki 图鉴空白或加载较慢**：BWiki 为实时在线站点，请检查网络后点击工具栏「刷新」或「在浏览器打开」；站内登录/新窗口链接会在应用内弹窗打开。
+- **BWiki 图鉴空白或加载较慢**：只读 Wiki 页面通过 BWiki 公开接口（`api.php`，`origin=*`）实时读取内容，需要网络可访问 `wiki.biligame.com` 与图片域名 `patchwiki.biligame.com`。加载失败时页面会提供「重试」「在原站窗口打开」「在浏览器打开」；交互式筛选器、轮播等原站小工具无法在只读页面中运行，请点击「原站窗口」加载 BWiki 原始页面。
+- **BWiki 只读页面可以编辑/登录吗**：不可以。本页面系统为只读浏览，已移除编辑、历史、讨论、登录注册等入口；如需这些原站功能请前往 BWiki 官网。
 - **某个物品在商店里搜不到**：静态快照收录最近约 5000 条公开记录；电脑端搜索会自动在线补查源站公开接口，或点击页面底部「星光小站」直达完整实时列表。
 - **悬浮窗无法盖住游戏**：请将游戏切换为「无边框窗口 / 窗口化全屏」模式；独占全屏会接管显示层级。

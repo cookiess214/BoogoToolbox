@@ -524,31 +524,6 @@ img { max-width: 100%; display: block; }
 [data-mode="floating"] .fab-filter { right: 10px; bottom: 8px; height: 32px; padding: 0 10px; font-size: 12px; }
 [data-mode="floating"] .filter-pop { right: 10px; bottom: 46px; width: 248px; padding: 12px; }
 
-/* BWiki 图鉴：内嵌原始站点（攻略、图鉴、图片与按钮交互实时加载） */
-.wiki-view { display: flex; flex-direction: column; }
-.wiki-shell {
-  background: var(--surface); border-radius: var(--r-card); overflow: hidden;
-  display: flex; flex-direction: column; min-height: 0;
-}
-.wiki-toolbar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 10px 14px; border-bottom: 1px solid var(--line); flex: none;
-}
-.wiki-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); min-width: 0; }
-.wiki-actions { display: flex; gap: 8px; }
-.wiki-frame-wrap { position: relative; height: clamp(420px, calc(100vh - 260px), 900px); background: var(--canvas); }
-.wiki-frame { display: block; width: 100%; height: 100%; border: 0; background: #FFFFFF; }
-.wiki-loading {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
-  background: var(--canvas); color: var(--text-3); font-size: 12px; pointer-events: none;
-}
-.wiki-note { margin: 0; padding: 8px 14px 10px; font-size: 11px; color: var(--text-3); border-top: 1px solid var(--line); }
-[data-mode="floating"] .wiki-view .page-head { display: none; }
-[data-mode="floating"] .wiki-toolbar { padding: 6px 10px; }
-[data-mode="floating"] .wiki-status span:last-child { display: none; }
-[data-mode="floating"] .wiki-frame-wrap { height: calc(100vh - 152px); min-height: 220px; }
-[data-mode="floating"] .wiki-note { display: none; }
-
 /* 通用：带 hidden 属性的元素不参与布局 */
 [hidden] { display: none !important; }
 

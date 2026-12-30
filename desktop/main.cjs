@@ -493,21 +493,21 @@ function runSmokeTest(win) {
         await waitFor(() => document.querySelectorAll('#nav .nav-item').length >= 3);
         const navs = [...document.querySelectorAll('#nav .nav-item')].map((a) => a.textContent.trim());
         location.hash = '#wiki';
-        await waitFor(() => document.getElementById('wiki-frame'));
-        const frame = document.getElementById('wiki-frame');
+        await waitFor(() => document.querySelector('.wk-hero'));
+        const wikiPortal = Boolean(document.querySelector('.wk-hero') && document.querySelector('[data-wiki-search-form]'));
         return {
           title: document.title,
           navs,
           hasBridge: Boolean(window.desktopBridge),
           version: window.desktopBridge ? await window.desktopBridge.getAppVersion() : '',
-          wikiFrame: frame ? frame.getAttribute('src') : '',
+          wikiPortal,
           viewport: { w: innerWidth, h: innerHeight },
         };
       })()`);
       clearTimeout(timer);
       const ok = Boolean(info && info.hasBridge)
         && info.navs.includes('首页') && info.navs.includes('格连商店') && info.navs.includes('BWiki 图鉴')
-        && String(info.wikiFrame || '').includes('wiki.biligame.com/xbgd/')
+        && info.wikiPortal === true
         && info.version === app.getVersion();
       finish({ ok, appVersion: app.getVersion(), ...info }, ok ? 0 : 1);
     } catch (err) {

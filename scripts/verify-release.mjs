@@ -157,7 +157,7 @@ function runSmoke(exePath, expectedVersion) {
   for (const nav of ['首页', '格连商店', 'BWiki 图鉴']) {
     assert(Array.isArray(report.navs) && report.navs.includes(nav), `导航缺少「${nav}」`);
   }
-  assert(String(report.wikiFrame || '').includes('wiki.biligame.com/xbgd/'), 'BWiki 内嵌容器未渲染');
+  assert(report.wikiPortal === true, 'BWiki 只读 Wiki 门户未渲染');
   return `v${report.appVersion}，导航 ${report.navs.length} 项，窗口 ${report.viewport.w}×${report.viewport.h}`;
 }
 

@@ -5,6 +5,7 @@ import {
   esc, safeUrl, formatTime, toast, copyText,
 } from '../store.js';
 import { loadShopData, buildSearchIndex, searchIndex, searchShopLive, highlight } from '../data.js';
+import { parseWikiRoute, renderWikiShell, mountWiki } from './wiki.js';
 
 const state = {
   config: null,
@@ -26,6 +27,7 @@ const state = {
   groupLimit: 60,
   sortBy: 'codes',
   filterOpen: false,
+  wiki: { view: 'portal' },
 };
 
 const SHOP_PREFS_KEY = 'xbgd-toolbox-shop-prefs-v1';
@@ -40,10 +42,12 @@ const $ = (sel) => document.querySelector(sel);
 const SECTION_ICON = {
   home: 'home', shop: 'store', wiki: 'globe', guides: 'book', gallery: 'image', links: 'link', notices: 'bell',
 };
-const BKWIKI_HOME = 'https://wiki.biligame.com/xbgd/首页';
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || 'home';
+  if (raw.startsWith('wiki')) {
+    return { section: 'wiki', wiki: parseWikiRoute(raw), guideId: '', itemQuery: '' };
+  }
   if (raw.startsWith('guide/')) {
     try { return { section: 'guides', guideId: decodeURIComponent(raw.slice(6)) }; }
     catch { return { section: 'guides', guideId: '' }; }
@@ -351,29 +355,6 @@ function renderGallery() {
     <div class="gallery-info"><div class="gallery-title">${esc(im.title)}</div>${im.caption ? `<div class="gallery-caption">${esc(im.caption)}</div>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">暂无配图。</div>'}`;
 }
 
-function renderWiki() {
-  const sec = state.config.sections?.wiki || {};
-  const url = safeUrl(sec.url) || BKWIKI_HOME;
-  const showToolbar = sec.showToolbar !== false;
-  return `<div class="wiki-view">
-    ${pageHead('wiki')}
-    <div class="wiki-shell">
-      ${showToolbar ? `<div class="wiki-toolbar">
-        <div class="wiki-status"><span class="status-dot"></span><span>实时内嵌 BWiki 原站 · 按钮、图鉴与图片均由 wiki.biligame.com 直接加载</span></div>
-        <div class="wiki-actions">
-          <button class="btn btn-sm" type="button" data-wiki-action="reload">${icon('refresh', 14)}刷新</button>
-          <a class="btn btn-sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('external', 14)}在浏览器打开</a>
-        </div>
-      </div>` : ''}
-      <div class="wiki-frame-wrap">
-        <iframe id="wiki-frame" class="wiki-frame" src="${esc(url)}" data-home="${esc(url)}" title="星布谷地 BWiki" loading="eager" allowfullscreen referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; clipboard-read; clipboard-write"></iframe>
-        <div class="wiki-loading" id="wiki-loading"><span class="status-dot"></span>正在加载星布谷地 BWiki…</div>
-      </div>
-      <p class="wiki-note">页面内容、按钮交互与图片资源实时来自 BWiki 原站；如登录弹窗或新窗口链接被系统浏览器接管，请在新窗口完成操作后回到此处刷新。</p>
-    </div>
-  </div>`;
-}
-
 function domainOf(url) {
   try { return new URL(url).hostname; } catch { return url; }
 }
@@ -415,7 +396,7 @@ function render() {
   let html = '';
   switch (state.section) {
     case 'shop': html = renderShop(); break;
-    case 'wiki': html = renderWiki(); break;
+    case 'wiki': html = renderWikiShell(); break;
     case 'guides': html = state.guideId ? renderGuideDetail(state.guideId) : renderGuides(); break;
     case 'gallery': html = renderGallery(); break;
     case 'links': html = renderLinks(); break;
@@ -424,10 +405,7 @@ function render() {
   }
   $('#main').innerHTML = html;
   $('#footer').innerHTML += '';
-  const wikiFrame = $('#wiki-frame');
-  if (wikiFrame) {
-    wikiFrame.addEventListener('load', () => document.getElementById('wiki-loading')?.remove(), { once: true });
-  }
+  if (state.section === 'wiki') mountWiki(document.getElementById('wiki-root'), state.wiki);
 }
 
 function paintSearchResults(q, results) {
@@ -492,6 +470,7 @@ async function init() {
   state.index = buildSearchIndex(config, state.shop);
   const route = parseHash();
   state.section = route.section;
+  state.wiki = route.wiki || { view: 'portal' };
   state.guideId = route.guideId || '';
   state.itemQuery = route.itemQuery || '';
   render();
@@ -508,6 +487,7 @@ async function init() {
   window.addEventListener('hashchange', () => {
     const route = parseHash();
     state.section = route.section;
+    state.wiki = route.wiki || { view: 'portal' };
     state.guideId = route.guideId || '';
     if (route.itemQuery !== undefined) { state.itemQuery = route.itemQuery || ''; state.visibleItems = 24; }
     state.liveItems = [];
@@ -532,23 +512,6 @@ async function init() {
 
   document.addEventListener('click', async (e) => {
     const t = e.target;
-    const wikiBtn = t.closest('[data-wiki-action]');
-    if (wikiBtn) {
-      const frame = $('#wiki-frame');
-      if (frame && wikiBtn.dataset.wikiAction === 'reload') {
-        let loading = document.getElementById('wiki-loading');
-        if (!loading) {
-          loading = document.createElement('div');
-          loading.id = 'wiki-loading';
-          loading.className = 'wiki-loading';
-          loading.innerHTML = '<span class="status-dot"></span>正在加载星布谷地 BWiki…';
-          frame.parentElement.appendChild(loading);
-        }
-        frame.addEventListener('load', () => loading.remove(), { once: true });
-        frame.src = frame.dataset.home || BKWIKI_HOME;
-      }
-      return;
-    }
     const copy = t.closest('[data-copy]');
     if (copy) { await copyText(copy.dataset.copy); toast('已复制星空码', 'ok'); return; }
     const hit = t.closest('[data-result]');

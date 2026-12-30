@@ -36,7 +36,7 @@ check('1. 用户端构建成功且产物结构完整', () => {
   assert.ok(existsSync(join(out, 'data', 'config.json')));
   assert.ok(existsSync(join(out, 'data', 'shop-snapshot.json')));
   const entries = readdirSync(join(out, 'assets')).sort();
-  assert.deepEqual(entries, ['client.js', 'data.js', 'icons.js', 'img', 'store.js', 'styles.css', 'user']);
+  assert.deepEqual(entries, ['client.js', 'data.js', 'icons.js', 'img', 'store.js', 'styles.css', 'user', 'wiki.css']);
   const html = read(join(out, 'index.html'));
   assert.ok(html.includes('data-client="desktop"'));
   assert.ok(html.includes('data-build-target="user"'));
@@ -52,12 +52,22 @@ check('2. 默认配置包含格连商店与 BWiki 图鉴入口', () => {
   assert.ok(cfg.links.some((l) => l.url.includes('wiki.biligame.com/xbgd/')));
 });
 
-check('3. 用户端渲染 BWiki 内嵌视图与工具栏', () => {
+check('3. 只读 Wiki 页面系统（门户 / 搜索 / 文章 / 原站窗口）完整接入', () => {
+  const html = read(join(out, 'index.html'));
+  assert.ok(html.includes('./assets/wiki.css'));
   const userJs = read(join(out, 'assets', 'user', 'user.js'));
-  assert.ok(userJs.includes('renderWiki('));
-  assert.ok(userJs.includes('id="wiki-frame"'));
-  assert.ok(userJs.includes('data-wiki-action="reload"'));
-  assert.ok(userJs.includes('在浏览器打开'));
+  assert.ok(userJs.includes("from './wiki.js'"));
+  assert.ok(userJs.includes('parseWikiRoute(') && userJs.includes('mountWiki('));
+  const wikiJs = read(join(out, 'assets', 'user', 'wiki.js'));
+  assert.ok(wikiJs.includes('api.php') && wikiJs.includes("'origin', '*'") || wikiJs.includes('origin'));
+  assert.ok(wikiJs.includes('attachShadow'));
+  assert.ok(wikiJs.includes('data-wiki-search-form'));
+  assert.ok(wikiJs.includes('wiki-site-frame'));
+  assert.ok(wikiJs.includes('openLightbox'));
+  assert.ok(wikiJs.includes('data-wiki-origin'));
+  assert.ok(!/action=edit|veaction=edit/.test(wikiJs.replace(/action=\(edit\|history\|purge\)/g, '')));
+  const wikiCss = read(join(out, 'assets', 'wiki.css'));
+  assert.ok(wikiCss.includes('.wk-hero') && wikiCss.includes('@media (max-width: 720px)'));
 });
 
 check('4. 桌面宿主支持 BWiki 内嵌会话与弹窗', () => {
