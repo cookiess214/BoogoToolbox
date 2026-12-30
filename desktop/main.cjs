@@ -48,7 +48,7 @@ let topmost = true;
 let opacity = 1;
 let saveTimer = null;
 let autoInstallAfterDownload = false;
-let updateState = { status: 'idle', version: '', latest: '', percent: 0, transferred: 0, total: 0, error: '' };
+let updateState = { status: 'idle', version: '', latest: '', percent: 0, transferred: 0, total: 0, error: '', notes: '', releaseUrl: '' };
 let updateTimer = null;
 const LIVE_SEARCH_CACHE = new Map();
 
@@ -66,12 +66,31 @@ function emitUpdateState(patch) {
   notifyRenderers('update:state', updateState);
   updateTrayMenu();
 }
+function normalizeReleaseNotes(info, fallback = '') {
+  let raw = info && info.releaseNotes;
+  if (Array.isArray(raw)) raw = raw.map((x) => (typeof x === 'string' ? x : (x && x.note) || '')).filter(Boolean).join('\n\n');
+  if (typeof raw !== 'string' || !raw.trim()) raw = fallback || '';
+  return raw.replace(/\r\n/g, '\n').trim().slice(0, 8000);
+}
+async function fetchGithubReleaseNotes(version) {
+  if (!version) return '';
+  try {
+    const res = await fetch(`https://api.github.com/repos/cookiess214/xbgd-toolbox/releases/tags/v${encodeURIComponent(version)}`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'xbgd-guide-toolbox' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return '';
+    const data = await res.json();
+    return typeof data.body === 'string' ? data.body : '';
+  } catch { return ''; }
+}
 async function checkUpdate() {
   if (!app.isPackaged) {
     emitUpdateState({ status: 'dev', error: '' });
     return { skipped: true, reason: 'dev' };
   }
-  emitUpdateState({ status: 'checking', error: '' });
+  if (updateState.status === 'downloading') return { skipped: true, reason: 'downloading' };
+  emitUpdateState({ status: 'checking', error: '', notes: '', releaseUrl: '' });
   try {
     return await autoUpdater.checkForUpdates();
   } catch (err) {
@@ -79,28 +98,53 @@ async function checkUpdate() {
     return { error: String(err?.message || err) };
   }
 }
+// 仅由用户点击“下载更新”后才会真正下载（autoDownload = false）
+async function downloadUpdate() {
+  if (!app.isPackaged) return { error: '开发模式不下载更新' };
+  if (updateState.status === 'downloading') return { skipped: true, reason: 'downloading' };
+  if (updateState.status === 'downloaded') return { skipped: true, reason: 'downloaded' };
+  if (updateState.status !== 'available') return { error: '当前没有可下载的新版本' };
+  emitUpdateState({ status: 'downloading', percent: 0, transferred: 0, total: 0, error: '' });
+  try {
+    await autoUpdater.downloadUpdate();
+    return { ok: true };
+  } catch (err) {
+    emitUpdateState({ status: 'error', error: String(err?.message || err) });
+    return { error: String(err?.message || err) };
+  }
+}
 function installUpdate() {
   if (updateState.status !== 'downloaded') {
-    return checkUpdate();
+    return { error: '更新尚未下载完成' };
   }
   app.isQuitting = true;
   autoUpdater.quitAndInstall(true, true);
   return true;
 }
 function setupAutoUpdater() {
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // 不在检测到新版本时自动下载；由用户在更新面板确认后点击下载
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.allowPrerelease = false;
   autoUpdater.on('checking-for-update', () => emitUpdateState({ status: 'checking', error: '' }));
-  autoUpdater.on('update-available', (info) => emitUpdateState({ status: 'available', latest: info.version, error: '' }));
-  autoUpdater.on('update-not-available', (info) => emitUpdateState({ status: 'not-available', latest: info.version, error: '' }));
+  autoUpdater.on('update-available', async (info) => {
+    const latest = info.version;
+    const releaseUrl = `https://github.com/cookiess214/xbgd-toolbox/releases/tag/v${latest}`;
+    emitUpdateState({ status: 'available', latest, error: '', percent: 0, transferred: 0, total: 0, notes: normalizeReleaseNotes(info), releaseUrl });
+    let notes = normalizeReleaseNotes(info);
+    if (!notes) {
+      notes = normalizeReleaseNotes(null, await fetchGithubReleaseNotes(latest));
+      if (notes && updateState.status === 'available' && updateState.latest === latest) emitUpdateState({ notes });
+    }
+  });
+  autoUpdater.on('update-not-available', (info) => emitUpdateState({ status: 'not-available', latest: info.version, error: '', notes: '', releaseUrl: '' }));
   autoUpdater.on('download-progress', (p) => emitUpdateState({
     status: 'downloading', percent: p.percent || 0, transferred: p.transferred || 0, total: p.total || 0,
   }));
-  autoUpdater.on('update-downloaded', (info) => {
-    emitUpdateState({ status: 'downloaded', latest: info.version, percent: 100 });
-    if (autoInstallAfterDownload) setTimeout(() => installUpdate(), 1500);
-  });
+  autoUpdater.on('update-downloaded', (info) => emitUpdateState({
+    status: 'downloaded', latest: info.version, percent: 100,
+    transferred: info.transferred || updateState.total, total: info.total || updateState.total,
+  }));
   autoUpdater.on('error', (err) => emitUpdateState({ status: 'error', error: String(err?.message || err) }));
   if (app.isPackaged) {
     setTimeout(() => { checkUpdate(); }, 3000);
@@ -229,6 +273,11 @@ function bindWindow(win) {
       if (isBiligameHost(url)) openWikiPopup(url);
     }
   });
+  const notifyMaximized = () => {
+    if (!win.isDestroyed()) win.webContents.send('maximized-changed', win.isMaximized());
+  };
+  win.on('maximize', notifyMaximized);
+  win.on('unmaximize', notifyMaximized);
 }
 
 function notifyRenderers(channel, value) {
@@ -247,7 +296,8 @@ function createDesktopWindow(state) {
     minWidth: 900,
     minHeight: 600,
     title: '星布谷地工具箱',
-    backgroundColor: '#F5F5F7',
+    frame: false,
+    backgroundColor: '#F5ECD9',
     autoHideMenuBar: true,
     show: currentMode === 'desktop',
     webPreferences: {
@@ -299,7 +349,7 @@ function createFloatingWindow(state) {
     skipTaskbar: true,
     hasShadow: true,
     title: '星布谷地攻略 · 悬浮窗',
-    backgroundColor: '#F5F5F7',
+    backgroundColor: '#F5ECD9',
     webPreferences: {
       preload: nodePath.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -438,6 +488,17 @@ function registerIpc() {
   ipcMain.handle('window:set-topmost', (_, flag) => setTopmost(flag));
   ipcMain.handle('window:get-opacity', () => opacity);
   ipcMain.handle('window:set-opacity', (_, value) => setWindowOpacity(value));
+  ipcMain.handle('window:maximize-toggle', () => {
+    if (currentMode === 'floating') return false;
+    const win = desktopWin;
+    if (!win || win.isDestroyed()) return false;
+    if (win.isMaximized()) win.unmaximize(); else win.maximize();
+    return win.isMaximized();
+  });
+  ipcMain.handle('window:is-maximized', () => {
+    const win = currentMode === 'floating' ? floatingWin : desktopWin;
+    return Boolean(win && !win.isDestroyed() && win.isMaximized());
+  });
   ipcMain.on('window:minimize', () => {
     const win = currentMode === 'floating' ? floatingWin : desktopWin;
     if (win && !win.isDestroyed()) win.minimize();
@@ -448,14 +509,10 @@ function registerIpc() {
   });
   ipcMain.handle('app:get-version', () => app.getVersion());
   ipcMain.handle('update:get-state', () => updateState);
-  ipcMain.handle('update:get-prefs', () => ({ autoInstall: autoInstallAfterDownload }));
-  ipcMain.handle('update:set-auto-install', (_, flag) => {
-    autoInstallAfterDownload = Boolean(flag);
-    saveUpdatePrefs();
-    if (autoInstallAfterDownload && updateState.status === 'downloaded') setTimeout(() => installUpdate(), 1500);
-    return autoInstallAfterDownload;
-  });
+  ipcMain.handle('update:get-prefs', () => ({ autoInstall: false }));
+  ipcMain.handle('update:set-auto-install', () => false);
   ipcMain.handle('update:check', () => checkUpdate());
+  ipcMain.handle('update:download', () => downloadUpdate());
   ipcMain.handle('update:install', () => installUpdate());
 }
 

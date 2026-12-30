@@ -42,6 +42,31 @@ const PORTAL_GROUPS = [
   },
 ];
 
+// BWiki XbgdCodex 各图鉴页字段与筛选维度（与 MediaWiki:Gadget-XbgdCodex.js 的 CFG 顺序一致）
+const CODEX_CFG = {
+  '植物': {
+    x: ['产地', '果实类型', '类型'],
+    filters: [{ key: 'x1', label: '产地' }, { key: 'x2', label: '果实' }, { key: 'x3', label: '类型' }, { key: 'group', label: '分组' }],
+  },
+  '生物': {
+    x: ['活跃季节', '出没时间', '产地', '活跃天气', '出没地', '体型'],
+    filters: [{ key: 'x1', label: '季节' }, { key: 'x2', label: '时间' }, { key: 'x3', label: '地区' }, { key: 'x4', label: '天气' }, { key: 'x5', label: '出没地' }, { key: 'x6', label: '尺寸' }, { key: 'group', label: '分组' }],
+  },
+  '菜肴': {
+    x: ['难度', '厨具'],
+    filters: [{ key: 'x1', label: '难度' }, { key: 'x2', label: '厨具' }, { key: 'group', label: '分组' }],
+  },
+  '家具': {
+    x: ['细分', '所属套组'],
+    filters: [{ key: 'x1', label: '细分' }, { key: 'x2', label: '套组' }, { key: 'group', label: '分组' }],
+  },
+  '服饰': {
+    x: ['风格', '细分', '所属套组'],
+    filters: [{ key: 'x1', label: '风格' }, { key: 'x2', label: '细分' }, { key: 'x3', label: '套装' }, { key: 'group', label: '分组' }],
+  },
+  '杂物': { x: [], filters: [] },
+};
+
 const cache = new Map();
 let mountSeq = 0;
 let pendingAnchor = '';
@@ -582,6 +607,37 @@ img.wiki-img.is-broken { display: none !important; }
 .xbgd-it-score::before { content: "★"; font-size: 12px; line-height: 1; color: #6b3a0e; }
 .xbgd-it-k .xbgd-icon, .xbgd-it-k img { display: none !important; }
 .xbgd-it-pic .xbgd-item-art { border-radius: 50%; background: radial-gradient(circle at 50% 48%, #fff8e6 0 38%, #f7e0ae 39% 48%, #ecc27a 49% 56%, rgba(236, 194, 122, 0) 57%); }
+/* 交互式图鉴组件回退提示 */
+.xbgd-widget-fallback { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 10px 0 18px; padding: 26px 20px; border: 1px dashed #d8bf95; border-radius: 14px; background: #fbf3e2; text-align: center; }
+.xbgd-widget-fallback-ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(160deg, #f8e3bb, #edcd96); color: #74491f; border: 1px solid #e2c183; }
+.xbgd-widget-fallback h3 { margin: 0; color: #5a3517; }
+.xbgd-widget-fallback p { margin: 0; max-width: 480px; color: #6b5235; line-height: 1.7; }
+.xbgd-widget-fallback-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 16px; border-radius: 999px; background: linear-gradient(180deg, #96612f, #7a4a22); color: #fff8ec !important; font-weight: 600; font-size: 13px; text-decoration: none !important; }
+.xbgd-widget-fallback-btn:hover { background: #6f431f; }
+/* 通用交互提示与图标网格 */
+.wiki-interactive-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border-radius: 10px; border: 1px dashed #d8bf95; background: #fbf3e2; color: #6b5235; font-size: 12.5px; line-height: 1.6; }
+.wiki-interactive-note .ico { color: #8a5a2c; flex: none; }
+.wiki-interactive-note a { margin-left: auto; color: #7a4a22 !important; font-weight: 700; white-space: nowrap; }
+.wk-icon-catalog { display: flex; flex-direction: column; gap: 10px; }
+.wk-icon-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fbf3e2; border: 1px solid #e2cfa9; border-radius: 12px; padding: 9px 11px; }
+.wk-icon-search { display: flex; align-items: center; gap: 6px; flex: 1 1 180px; min-width: 0; background: #fffaf0; border: 1px solid #e2cfa9; border-radius: 9px; padding: 5px 9px; color: #9a7e5b; }
+.wk-icon-search input { border: 0; outline: 0; background: transparent; width: 100%; color: #3f2c18; font-size: 13px; }
+.wk-icon-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.wk-icon-chip { border: 1px solid #e2cfa9; background: #fffaf0; color: #6b5235; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.wk-icon-chip.is-on { background: linear-gradient(180deg, #f8e2b6, #edcd96); color: #6f431f; border-color: #dfbd82; font-weight: 700; }
+.wk-icon-count { font-size: 12px; color: #8a6e4c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wk-icon-note { margin: 0; font-size: 12px; color: #8a6e4c; line-height: 1.6; }
+.wk-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 9px; }
+.wk-icon-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; border: 1px solid #e2cfa9; background: #fbf5e9; text-align: center; text-decoration: none !important; color: #3f2c18 !important; transition: transform .12s ease, box-shadow .12s ease; }
+.wk-icon-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(101, 64, 25, .12); border-color: #cfa768; }
+.wk-icon-card-img { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: radial-gradient(circle, #fff8e6, #f7e0ae 72%, #ecc27a 100%); border: 1.5px solid #d99a2b; overflow: hidden; }
+.wk-icon-card-img img { width: 100%; height: 100%; object-fit: contain; max-width: none; }
+.wk-icon-card-name { font-size: 12.5px; font-weight: 600; line-height: 1.35; word-break: break-word; }
+.wk-icon-card-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: center; }
+.wk-icon-stars { color: #d99a2b; font-size: 11px; }
+.wk-icon-qty { font-size: 11px; color: #8a6e4c; font-variant-numeric: tabular-nums; }
+.wk-icon-empty { grid-column: 1 / -1; padding: 22px; text-align: center; color: #8a6e4c; border: 1px dashed #d8bf95; border-radius: 10px; background: #fbf3e2; }
+@media (max-width: 720px) { .wk-icon-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } }
 `;
 
 function buildToc(shadow) {
@@ -602,6 +658,353 @@ function articleActions(title) {
     <button class="btn btn-sm" type="button" data-wiki-refresh>${icon('refresh', 14)}<span>刷新</span></button>`;
 }
 
+function extractCodex(html) {
+  if (!/xbgd-cx/.test(html) || !/xbgd-cx-data/.test(html)) return null;
+  const pageMatch = html.match(/class="xbgd-cx"[^>]*\bdata-page="([^"]+)"/)
+    || html.match(/data-page="([^"]+)"[^>]*class="xbgd-cx"/);
+  const page = pageMatch ? String(pageMatch[1]).replace(/&amp;/g, '&') : '';
+  const entries = [];
+  const re = /<span\s+([^>]*?)><\/span>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const attrs = {};
+    for (const a of m[1].matchAll(/(data-[a-z0-9]+)="([^"]*)"/g)) {
+      attrs[a[1]] = String(a[2]).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    }
+    if (!attrs['data-p']) continue;
+    const entry = {
+      name: attrs['data-p'],
+      rarity: attrs['data-r'] || '',
+      cat: attrs['data-s'] || '',
+      no: attrs['data-no'] || '',
+      group: attrs['data-g'] || '',
+      img: attrs['data-i'] ? `https://patchwiki.biligame.com/images/xbgd/${attrs['data-i']}` : '',
+    };
+    for (let k = 1; k <= 6; k += 1) entry[`x${k}`] = attrs[`data-x${k}`] || '';
+    entries.push(entry);
+  }
+  return entries.length ? { page, entries } : null;
+}
+
+function renderCodexCatalog(root, { title, displayTitle, codex, actions }) {
+  const entries = codex.entries;
+  const tabs = [...new Set(entries.map((e) => e.cat).filter(Boolean))];
+  const cfg = CODEX_CFG[codex.page] || null;
+  const xKeys = cfg?.x || ['x1', 'x2', 'x3', 'x4', 'x5', 'x6'];
+  const DIMS = cfg?.filters || [
+    ...xKeys.map((k, i) => ({ key: k, label: `条件${i + 1}` })),
+    { key: 'group', label: '分组' },
+  ];
+  const state = { tab: tabs[0] || '', filter: {}, q: '', sort: 'no', expanded: {} };
+  const CHIP_COLLAPSE = 8;
+
+  function val(e, key) { return key === 'group' ? e.group : e[key]; }
+  const inTab = (e) => tabs.length <= 1 || e.cat === state.tab;
+  function valuesFor(dim) {
+    const set = new Set();
+    for (const e of entries) if (inTab(e) && val(e, dim.key)) set.add(val(e, dim.key));
+    return [...set].sort((a, b) => String(a).localeCompare(String(b), 'zh-CN'));
+  }
+  const dimsForTab = () => DIMS.filter((d) => valuesFor(d).length > 0);
+  function matchesFilter(e) {
+    for (const key of Object.keys(state.filter)) {
+      const want = state.filter[key];
+      if (want && val(e, key) !== want) return false;
+    }
+    return true;
+  }
+  function matchesSearch(e) {
+    const q = state.q.trim().toLowerCase();
+    if (!q) return true;
+    return e.name.toLowerCase().includes(q) || String(e.no).toLowerCase().includes(q);
+  }
+  function sortList(list) {
+    const arr = [...list];
+    if (state.sort === 'name') return arr.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    if (state.sort === 'rarity') return arr.sort((a, b) => (Number(b.rarity) || 0) - (Number(a.rarity) || 0) || (Number(a.no) || 0) - (Number(b.no) || 0));
+    return arr.sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0));
+  }
+  function stars(n) {
+    const c = Math.max(0, Math.min(6, Number(n) || 0));
+    return c ? `<span class="wk-codex-stars" aria-label="稀有度 ${n}">${'★'.repeat(c)}</span>` : '';
+  }
+  function cardHtml(e) {
+    const meta = [e.group, ...xKeys.map((k) => e[k])].filter(Boolean).slice(0, 3).join(' · ');
+    return `<a class="wk-codex-card" href="#wiki/page/${encodeURIComponent(e.name)}">
+      <div class="wk-codex-thumb">${e.img ? `<img src="${esc(e.img)}" alt="${esc(e.name)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="wk-codex-noimg">${icon('image', 18)}</span>`}</div>
+      <div class="wk-codex-info">
+        <div class="wk-codex-name">${esc(e.name)}</div>
+        ${e.no ? `<div class="wk-codex-no">#${esc(e.no)}</div>` : ''}
+        <div class="wk-codex-meta">${esc(meta)}</div>
+        ${stars(e.rarity)}
+      </div>
+    </a>`;
+  }
+
+  root.innerHTML = `${topbar({ breadcrumb: crumb([{ label: 'Wiki 首页', href: '#wiki' }, { label: title }]), showSearch: true, actions })}
+    <article class="wk-article">
+      <header class="wk-article-head">
+        <div class="wk-readonly-line"><span class="wk-badge">只读图鉴</span><span>已转换为可筛选视图 · 数据来自 BWiki 原站</span></div>
+        <h1 class="wk-article-title">${esc(displayTitle || title)}</h1>
+        <div class="wk-article-meta">点击分类与筛选条件即可过滤条目，点击卡片查看详情；更多交互请点击顶部「原站窗口」。</div>
+      </header>
+      <div class="wk-codex" id="wk-codex-root"></div>
+      <footer class="wk-article-foot">条目数据来自 <a href="#wiki/site/${encodeURIComponent(title)}">星布谷地 BWiki</a> 页面内的图鉴组件；仅作只读浏览。</footer>
+    </article>`;
+
+  const box = root.querySelector('#wk-codex-root');
+  function results() {
+    return sortList(entries.filter(inTab).filter(matchesFilter).filter(matchesSearch));
+  }
+  function paintResults() {
+    const list = results();
+    const grid = box.querySelector('.wk-codex-grid');
+    if (grid) grid.innerHTML = list.map(cardHtml).join('') || '<div class="wk-codex-empty">没有符合条件的条目</div>';
+    const count = box.querySelector('.wk-codex-count');
+    if (count) count.textContent = `${list.length} / ${entries.length}`;
+  }
+  function paint() {
+    const dims = dimsForTab();
+    const list = results();
+    const tabHtml = tabs.map((t) => `<button type="button" class="wk-codex-tab ${t === state.tab ? 'is-on' : ''}" data-codex-tab="${esc(t)}">${esc(t)}</button>`).join('');
+    const dimHtml = dims.map((d) => {
+      const vals = valuesFor(d);
+      const active = state.filter[d.key] || '';
+      const expanded = state.expanded[d.key] || vals.length <= CHIP_COLLAPSE;
+      const shown = expanded ? vals : vals.slice(0, CHIP_COLLAPSE);
+      const moreBtn = !expanded
+        ? `<button type="button" class="wk-codex-chip wk-codex-more" data-codex-more="${esc(d.key)}">更多 ${vals.length - CHIP_COLLAPSE} ›</button>`
+        : '';
+      return `<div class="wk-codex-filter">
+        <span class="wk-codex-filter-label">${esc(d.label)}</span>
+        <div class="wk-codex-chips">
+          <button type="button" class="wk-codex-chip ${!active ? 'is-on' : ''}" data-codex-chip="${esc(d.key)}" data-val="">全部</button>
+          ${shown.map((v) => `<button type="button" class="wk-codex-chip ${active === v ? 'is-on' : ''}" data-codex-chip="${esc(d.key)}" data-val="${esc(v)}">${esc(v)}</button>`).join('')}
+          ${moreBtn}
+        </div>
+      </div>`;
+    }).join('');
+    box.innerHTML = `<div class="wk-codex-toolbar">
+        <div class="wk-codex-search">${icon('search', 15)}<input type="search" placeholder="搜索名称或编号…" value="${esc(state.q)}" data-codex-q aria-label="搜索条目"></div>
+        <select class="wk-codex-sort" data-codex-sort aria-label="排序方式">
+          <option value="no" ${state.sort === 'no' ? 'selected' : ''}>按编号</option>
+          <option value="rarity" ${state.sort === 'rarity' ? 'selected' : ''}>按稀有度</option>
+          <option value="name" ${state.sort === 'name' ? 'selected' : ''}>按名称</option>
+        </select>
+        <span class="wk-codex-count">${list.length} / ${entries.length}</span>
+        <button type="button" class="btn btn-sm" data-codex-reset>重置</button>
+      </div>
+      ${tabs.length > 1 ? `<div class="wk-codex-tabs">${tabHtml}</div>` : ''}
+      ${dimHtml ? `<div class="wk-codex-filters">${dimHtml}</div>` : ''}
+      <div class="wk-codex-grid">${list.map(cardHtml).join('') || '<div class="wk-codex-empty">没有符合条件的条目</div>'}</div>`;
+  }
+  box.addEventListener('input', (e) => {
+    if (e.target.matches('[data-codex-q]')) { state.q = e.target.value; paintResults(); }
+  });
+  box.addEventListener('change', (e) => {
+    if (e.target.matches('[data-codex-sort]')) { state.sort = e.target.value; paintResults(); }
+  });
+  box.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-codex-tab]');
+    if (tab) { state.tab = tab.dataset.codexTab; state.filter = {}; paint(); return; }
+    const chip = e.target.closest('[data-codex-chip]');
+    if (chip) {
+      const key = chip.dataset.codexChip;
+      const val = chip.dataset.val;
+      if (state.filter[key] === val || !val) delete state.filter[key];
+      else state.filter[key] = val;
+      paint();
+      return;
+    }
+    if (e.target.closest('[data-codex-reset]')) { state.filter = {}; state.q = ''; state.sort = 'no'; state.expanded = {}; paint(); return; }
+    const more = e.target.closest('[data-codex-more]');
+    if (more) { state.expanded[more.dataset.codexMore] = true; paint(); return; }
+  });
+  paint();
+}
+
+// 通用图标网格适配：当页面以 .xbgd-icon 图标为主体时，转为可搜索/按稀有度筛选的卡片网格
+// 友邻图鉴（.xbgd-fa-row）数据提取与原生筛选视图
+function extractFriendCodex(html) {
+  if (!/class="xbgd-fa-row"/.test(html)) return null;
+  const entries = [];
+  const rowRe = /<tr\s+class="xbgd-fa-row"([^>]*)>([\s\S]*?)<\/tr>/g;
+  let m;
+  while ((m = rowRe.exec(html))) {
+    const attrs = {};
+    for (const a of m[1].matchAll(/(data-[a-z0-9]+)="([^"]*)"/g)) {
+      attrs[a[1]] = String(a[2]).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    }
+    const body = m[2];
+    const name = ((body.match(/class="xbgd-fa-name"[\s\S]*?<span>([^<]+)<\/span>/) || [])[1] || '').trim();
+    const en = ((body.match(/class="xbgd-fa-en"[^>]*>([^<]*)</) || [])[1] || '').trim();
+    const job = ((body.match(/class="xbgd-fa-job"[^>]*>([^<]*)</) || [])[1] || '').trim();
+    const birthday = ((body.match(/class="xbgd-fa-k">生日<\/span><span>([^<]*)</) || [])[1] || '').trim();
+    const stamp = ((body.match(/class="xbgd-fa-stamp"[^>]*>[\s\S]*?<\/small>([^<]*)</) || [])[1] || '').trim();
+    const img = ((body.match(/class="xbgd-fa-photo"[\s\S]*?<img[^>]*\bsrc="([^"]+)"/) || [])[1] || '').trim();
+    const href = ((body.match(/class="xbgd-fa-photo"[\s\S]*?<a\s+href="([^"]+)"/) || [])[1] || '').trim();
+    const titleMatch = href.match(/\/xbgd\/([^?\#]+)/);
+    const page = titleMatch ? safeDecode(titleMatch[1]) : name;
+    if (!name) continue;
+    entries.push({
+      name, page, en, job, birthday, stamp, img,
+      galaxy: attrs['data-param1'] || '', version: attrs['data-param2'] || '',
+      limited: attrs['data-param3'] || '', gender: attrs['data-param4'] || '',
+      search: attrs['data-name'] || `${name} ${en} ${job}`,
+    });
+  }
+  return entries.length ? entries : null;
+}
+
+function renderFriendCodex(root, { title, displayTitle, entries, actions }) {
+  const dims = [
+    { key: 'galaxy', label: '星系' },
+    { key: 'version', label: '实装版本' },
+    { key: 'limited', label: '活动限定' },
+    { key: 'gender', label: '性别' },
+  ];
+  const state = { filter: {}, q: '', expanded: {} };
+  const CHIP_COLLAPSE = 8;
+  function valuesFor(dim) {
+    return [...new Set(entries.map((e) => e[dim.key]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'zh-CN'));
+  }
+  function results() {
+    const q = state.q.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (Object.entries(state.filter).some(([k, v]) => v && e[k] !== v)) return false;
+      return !q || String(e.search).toLowerCase().includes(q);
+    });
+  }
+  function cardHtml(e) {
+    return `<a class="wk-codex-card wk-friend-card" href="#wiki/page/${encodeURIComponent(e.page)}">
+      <div class="wk-codex-thumb wk-friend-thumb">${e.img ? `<img src="${esc(e.img)}" alt="${esc(e.name)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="wk-codex-noimg">${icon('image', 18)}</span>`}${e.stamp ? `<span class="wk-friend-stamp">${esc(e.stamp)}</span>` : ''}</div>
+      <div class="wk-codex-info">
+        <div class="wk-codex-name">${esc(e.name)}${e.en ? ` <small>${esc(e.en)}</small>` : ''}</div>
+        <div class="wk-codex-meta">${esc([e.galaxy, e.job, e.birthday].filter(Boolean).join(' · '))}</div>
+      </div>
+    </a>`;
+  }
+  root.innerHTML = `${topbar({ breadcrumb: crumb([{ label: 'Wiki 首页', href: '#wiki' }, { label: title }]), showSearch: true, actions })}
+    <article class="wk-article">
+      <header class="wk-article-head">
+        <div class="wk-readonly-line"><span class="wk-badge">只读图鉴</span><span>已转换为可筛选视图 · 数据来自 BWiki 原站</span></div>
+        <h1 class="wk-article-title">${esc(displayTitle || title)}</h1>
+        <div class="wk-article-meta">点击筛选条件可过滤友邻，点击卡片查看档案；完整交互请点击顶部「原站窗口」。</div>
+      </header>
+      <div class="wk-codex" id="wk-friend-root"></div>
+      <footer class="wk-article-foot">条目数据来自 <a href="#wiki/site/${encodeURIComponent(title)}">星布谷地 BWiki</a> 页面内的友邻卡片；仅作只读浏览。</footer>
+    </article>`;
+  const box = root.querySelector('#wk-friend-root');
+  function paintResults() {
+    const list = results();
+    const grid = box.querySelector('.wk-codex-grid');
+    if (grid) grid.innerHTML = list.map(cardHtml).join('') || '<div class="wk-codex-empty">没有符合条件的友邻</div>';
+    const count = box.querySelector('.wk-codex-count');
+    if (count) count.textContent = `${list.length} / ${entries.length}`;
+  }
+  function paint() {
+    const list = results();
+    const dimHtml = dims.map((d) => {
+      const vals = valuesFor(d);
+      const active = state.filter[d.key] || '';
+      const expanded = state.expanded[d.key] || vals.length <= CHIP_COLLAPSE;
+      const shown = expanded ? vals : vals.slice(0, CHIP_COLLAPSE);
+      const moreBtn = !expanded ? `<button type="button" class="wk-codex-chip wk-codex-more" data-friend-more="${esc(d.key)}">更多 ${vals.length - CHIP_COLLAPSE} ›</button>` : '';
+      return `<div class="wk-codex-filter"><span class="wk-codex-filter-label">${esc(d.label)}</span><div class="wk-codex-chips">
+        <button type="button" class="wk-codex-chip ${!active ? 'is-on' : ''}" data-friend-chip="${esc(d.key)}" data-val="">全部</button>
+        ${shown.map((v) => `<button type="button" class="wk-codex-chip ${active === v ? 'is-on' : ''}" data-friend-chip="${esc(d.key)}" data-val="${esc(v)}">${esc(v)}</button>`).join('')}
+        ${moreBtn}</div></div>`;
+    }).join('');
+    box.innerHTML = `<div class="wk-codex-toolbar">
+        <div class="wk-codex-search">${icon('search', 15)}<input type="search" placeholder="搜索名称、英文名或职业…" value="${esc(state.q)}" data-friend-q aria-label="搜索友邻"></div>
+        <span class="wk-codex-count">${list.length} / ${entries.length}</span>
+        <button type="button" class="btn btn-sm" data-friend-reset>重置</button>
+      </div>
+      <div class="wk-codex-filters">${dimHtml}</div>
+      <div class="wk-codex-grid">${list.map(cardHtml).join('') || '<div class="wk-codex-empty">没有符合条件的友邻</div>'}</div>`;
+  }
+  box.addEventListener('input', (e) => { if (e.target.matches('[data-friend-q]')) { state.q = e.target.value; paintResults(); } });
+  box.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-friend-chip]');
+    if (chip) {
+      const k = chip.dataset.friendChip;
+      const v = chip.dataset.val;
+      if (state.filter[k] === v || !v) delete state.filter[k]; else state.filter[k] = v;
+      paint(); return;
+    }
+    if (e.target.closest('[data-friend-reset]')) { state.filter = {}; state.q = ''; state.expanded = {}; paint(); return; }
+    const more = e.target.closest('[data-friend-more]');
+    if (more) { state.expanded[more.dataset.friendMore] = true; paint(); return; }
+  });
+  paint();
+}
+
+function renderIconCatalog(shadow, title, iconNodes) {
+  const entries = [];
+  const seen = new Set();
+  for (const node of iconNodes) {
+    const name = ((node.querySelector('.xbgd-icon-name')?.textContent || node.textContent || '')).replace(/\s+/g, ' ').trim();
+    const anchor = node.querySelector('a[data-wiki-page], a[href^="#wiki/page/"]') || node.querySelector('a');
+    const page = anchor?.dataset?.wikiPage || (anchor?.getAttribute('href')?.startsWith('#wiki/page/') ? safeDecode(anchor.getAttribute('href').slice(10)) : (anchor?.getAttribute('title') || name));
+    if (!name || !page || seen.has(`${name}|${page}`)) continue;
+    seen.add(`${name}|${page}`);
+    const img = node.querySelector('img')?.getAttribute('src') || '';
+    const rarity = ((node.className.match(/xbgd-r([1-6])/) || [])[1]) || '';
+    const qty = ((node.querySelector('.xbgd-icon-qty')?.textContent || '')).replace(/\s+/g, ' ').trim();
+    entries.push({ name, page, img, rarity, qty });
+  }
+  const rarities = [...new Set(entries.map((e) => e.rarity).filter(Boolean))].sort();
+  const state = { q: '', rarity: '' };
+  function results() {
+    const q = state.q.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (state.rarity && e.rarity !== state.rarity) return false;
+      return !q || e.name.toLowerCase().includes(q);
+    });
+  }
+  function stars(n) {
+    const c = Math.max(0, Math.min(6, Number(n) || 0));
+    return c ? `<span class="wk-icon-stars">${'★'.repeat(c)}</span>` : '';
+  }
+  function cards() {
+    const list = results();
+    return list.map((e) => `<a class="wk-icon-card" href="#wiki/page/${encodeURIComponent(e.page)}" data-wiki-page="${esc(e.page)}">
+      <div class="wk-icon-card-img">${e.img ? `<img src="${esc(e.img)}" alt="${esc(e.name)}" loading="lazy" referrerpolicy="no-referrer">` : `<span>?</span>`}</div>
+      <div class="wk-icon-card-name">${esc(e.name)}</div>
+      <div class="wk-icon-card-meta">${stars(e.rarity)}${e.qty ? `<span class="wk-icon-qty">×${esc(e.qty)}</span>` : ''}</div>
+    </a>`).join('') || '<div class="wk-icon-empty">没有符合条件的条目</div>';
+  }
+  const rarityHtml = rarities.map((r) => `<button type="button" class="wk-icon-chip ${state.rarity === r ? 'is-on' : ''}" data-icon-rarity="${esc(r)}">稀有度 ${esc(r)}</button>`).join('');
+  shadow.innerHTML = `<style>${ARTICLE_BASE_CSS}</style>
+    <div class="wk-icon-catalog">
+      <div class="wk-icon-toolbar">
+        <div class="wk-icon-search">${icon('search', 15)}<input type="search" placeholder="搜索名称…" value="" data-icon-q aria-label="搜索条目"></div>
+        <div class="wk-icon-chips"><button type="button" class="wk-icon-chip is-on" data-icon-rarity="">全部</button>${rarityHtml}</div>
+        <span class="wk-icon-count">${entries.length} 项</span>
+      </div>
+      <p class="wk-icon-note">本页已转换为可搜索的图标网格；点击卡片查看详情，或点击顶部「原站窗口」使用原站筛选与收集功能。</p>
+      <div class="wk-icon-grid" data-icon-grid>${cards()}</div>
+    </div>`;
+  const update = () => {
+    const grid = shadow.querySelector('[data-icon-grid]');
+    if (grid) grid.innerHTML = cards();
+    const count = shadow.querySelector('.wk-icon-count');
+    if (count) count.textContent = `${results().length} / ${entries.length}`;
+  };
+  shadow.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-icon-rarity]');
+    if (!chip) return;
+    state.rarity = chip.dataset.iconRarity || '';
+    shadow.querySelectorAll('[data-icon-rarity]').forEach((c) => c.classList.toggle('is-on', c === chip));
+    update();
+  });
+  shadow.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-icon-q]')) return;
+    state.q = e.target.value;
+    update();
+  });
+}
+
 function articleSkeleton(title) {
   return `${topbar({ breadcrumb: crumb([{ label: 'Wiki 首页', href: '#wiki' }, { label: title }]), showSearch: true, actions: articleActions(title) })}
     <div class="wk-loading-card"><span class="wk-spinner"></span>正在读取 BWiki 页面「${esc(title)}」…</div>`;
@@ -610,6 +1013,16 @@ function articleSkeleton(title) {
 function renderArticle(root, data) {
   const title = data.title || data.routeTitle;
   const displayTitle = stripTags(data.displayTitle) || title;
+  const codex = extractCodex(data.html);
+  if (codex && codex.entries.length) {
+    renderCodexCatalog(root, { title, displayTitle, codex, actions: articleActions(title) });
+    return;
+  }
+  const friendEntries = extractFriendCodex(data.html);
+  if (friendEntries) {
+    renderFriendCodex(root, { title, displayTitle, entries: friendEntries, actions: articleActions(title) });
+    return;
+  }
   root.innerHTML = `${topbar({ breadcrumb: crumb([{ label: 'Wiki 首页', href: '#wiki' }, { label: title }]), showSearch: true, actions: articleActions(title) })}
     <article class="wk-article">
       <header class="wk-article-head">
@@ -639,6 +1052,29 @@ function renderArticle(root, data) {
   if (!host) return;
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `<style>${ARTICLE_BASE_CSS}</style>${sanitizeWikiHtml(data.html)}`;
+  // BWiki 交互式图鉴（XbgdCodex Gadget）由原站脚本动态渲染，只读页面无法复现筛选/搜索/列表，改为提示回退原站窗口
+  if (/ext\.gadget\.XbgdCodex/i.test(data.html) || shadow.querySelector('.xbgd-cx')) {
+    const cx = shadow.querySelector('.xbgd-cx');
+    const fallback = document.createElement('div');
+    fallback.className = 'xbgd-widget-fallback';
+    fallback.innerHTML = `<div class="xbgd-widget-fallback-ico">${icon('browser', 22)}</div>
+      <h3>本页为 BWiki 交互式图鉴</h3>
+      <p>筛选、搜索与条目列表由原站脚本（XbgdCodex 组件）动态生成，只读页面无法直接复现；请在原站窗口查看完整图鉴。</p>
+      <a class="xbgd-widget-fallback-btn" href="#wiki/site/${encodeURIComponent(title)}" data-wiki-origin="${esc(title)}">${icon('browser', 15)}在原站窗口打开完整图鉴</a>`;
+    if (cx) cx.replaceWith(fallback);
+    else (shadow.querySelector('.mw-parser-output') || shadow).appendChild(fallback);
+  } else {
+    const iconNodes = [...shadow.querySelectorAll('.xbgd-icon')].filter((s) => s.querySelector('.xbgd-icon-name') || s.querySelector('img'));
+    if (iconNodes.length >= 40 && !shadow.querySelector('.xbgd-it, .xbgd-fk, .xbgd-fa-card')) {
+      renderIconCatalog(shadow, title, iconNodes);
+    } else if (/XbgdCodex|xbgd-fbtn|data-is-module|<input|<button/i.test(data.html)) {
+      const note = document.createElement('div');
+      note.className = 'wiki-interactive-note';
+      note.innerHTML = `${icon('browser', 15)}<span>本页含原站交互控件，只读页已隐藏无效按钮；如需完整筛选与交互，请打开原站窗口。</span><a href="#wiki/site/${encodeURIComponent(title)}" data-wiki-origin="${esc(title)}">原站窗口</a>`;
+      const output = shadow.querySelector('.mw-parser-output') || shadow;
+      output.insertBefore(note, output.firstChild);
+    }
+  }
   const tocEl = root.querySelector('[data-wiki-toc]');
   if (tocEl) tocEl.innerHTML = buildToc(shadow);
   // 图片加载失败时替换为提示

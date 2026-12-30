@@ -47,6 +47,8 @@ const PATHS = {
   shuffle: '<path d="M4 7h3.5c4.5 0 4.5 10 9 10H20M4 17h3.5c1.5 0 2.5-1 3.3-2.4M13.2 9.4C14 8 15 7 16.5 7H20"/><path d="m17.5 4.5 2.5 2.5-2.5 2.5M17.5 14.5l2.5 2.5-2.5 2.5"/>',
   arrowLeft: '<path d="M19.5 12h-15M10.5 6l-6 6 6 6"/>',
   browser: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 8.5h18"/><circle cx="6.3" cy="6.5" r="0.4"/><circle cx="8.6" cy="6.5" r="0.4"/>',
+  maximize: '<rect x="5" y="5" width="14" height="14" rx="1.8"/>',
+  restore: '<rect x="4.5" y="8.5" width="11" height="11" rx="1.6"/><path d="M8.5 8.5V6.2A1.7 1.7 0 0 1 10.2 4.5h7.1A1.7 1.7 0 0 1 19 6.2v7.1a1.7 1.7 0 0 1-1.7 1.7h-2.3"/>',
 };
 
 export function icon(name, size = 18, cls = '') {

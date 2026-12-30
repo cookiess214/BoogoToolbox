@@ -68,7 +68,7 @@ function renderBrand() {
   $('#brand').innerHTML = `
     <span class="brand-mark">${icon('grid', 18)}</span>
     <span><span class="brand-title">${esc(b.name)}</span>${b.subtitle ? `<br><span class="brand-sub">${esc(b.subtitle)}</span>` : ''}</span>`;
-  $('#theme-btn').innerHTML = icon(state.config.theme === 'dark' ? 'sun' : 'moon', 18);
+  $('#theme-btn').innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 18);
   $('#search-ico').innerHTML = icon('search', 16);
   $('#footer').innerHTML = `<div class="row">${esc(b.footer)}${state.shop?.source ? `<span class="muted">· 数据更新于 ${esc(formatTime(state.shop.fetchedAt))}</span>` : ''}</div>`;
 }
@@ -560,7 +560,7 @@ async function init() {
     }
     if (t.closest('[data-more-groups]')) { state.groupLimit += 60; paintShopBrowser(); return; }
     if (t.closest('#theme-btn')) {
-      const next = { ...state.config, theme: state.config.theme === 'dark' ? 'light' : 'dark' };
+      const next = { ...state.config, theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' };
       applyTheme(next.theme);
       const { saveConfig } = await import('./store.js');
       saveConfig(next);

@@ -66,6 +66,8 @@ check('3. 只读 Wiki 页面系统（门户 / 搜索 / 文章 / 原站窗口）�
   assert.ok(wikiJs.includes('openLightbox'));
   assert.ok(wikiJs.includes('data-wiki-origin'));
   assert.ok(wikiJs.includes('data-wiki-back'), 'Wiki 顶部栏应提供返回按钮');
+  assert.ok(wikiJs.includes('extractCodex') && wikiJs.includes('wk-codex'), '应将 BWiki 交互图鉴转为可点击筛选视图');
+  assert.ok(wikiJs.includes('extractFriendCodex') && wikiJs.includes('renderIconCatalog') && wikiJs.includes('wiki-interactive-note'), '应支持友邻图鉴、图标网格与交互提示回退');
   assert.ok(wikiJs.includes('.xbgd-it') && wikiJs.includes('.xbgd-icon'), '应为无内联样式的原站物品模板提供样式');
   assert.ok(!/action=edit|veaction=edit/.test(wikiJs.replace(/action=\(edit\|history\|purge\)/g, '')));
   const wikiCss = read(join(out, 'assets', 'wiki.css'));
@@ -73,13 +75,19 @@ check('3. 只读 Wiki 页面系统（门户 / 搜索 / 文章 / 原站窗口）�
   assert.ok(wikiCss.includes('.wk-back') && wikiCss.includes('--wk-bar-1'), 'Wiki 应使用 BWiki 棕金奶油主题并包含返回按钮样式');
 });
 
-check('4. 桌面宿主支持 BWiki 内嵌会话与弹窗', () => {
+check('4. 桌面宿主支持 BWiki 内嵌会话、无边框窗口与手动更新', () => {
   const mainSrc = read(join(ROOT, 'desktop', 'main.cjs'));
   assert.ok(mainSrc.includes('setupWikiEmbedSession'));
   assert.ok(mainSrc.includes('openWikiPopup'));
+  assert.ok(mainSrc.includes('frame: false'), '桌面主窗口应使用无边框 + 自绘控制');
+  assert.ok(mainSrc.includes('autoUpdater.autoDownload = false'), '更新应改为手动确认后下载');
+  assert.ok(mainSrc.includes("ipcMain.handle('update:download'"));
+  assert.ok(mainSrc.includes("ipcMain.handle('window:maximize-toggle'"));
   const preloadSrc = read(join(ROOT, 'desktop', 'preload.cjs'));
   assert.ok(preloadSrc.includes('onUpdateState'));
   assert.ok(preloadSrc.includes('getAppVersion'));
+  assert.ok(preloadSrc.includes('toggleMaximize'));
+  assert.ok(preloadSrc.includes('downloadUpdate'));
 });
 
 rmSync(tmpRoot, { recursive: true, force: true });
