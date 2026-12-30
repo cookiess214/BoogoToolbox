@@ -1,0 +1,55 @@
+{
+  "name": "xbgd-guide-toolbox-desktop",
+  "productName": "星布谷地工具箱",
+  "version": "1.2.1",
+  "description": "星布谷地工具箱电脑端：攻略查询、置顶悬浮窗与 GitHub Releases 自动更新",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "package": "electron-builder --dir",
+    "dist": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "cn.xbgd.guide.toolbox",
+    "productName": "星布谷地工具箱",
+    "artifactName": "xbgd-toolbox-setup-${version}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "app/**/*",
+      "icons/**/*",
+      "package.json"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "cookiess214",
+        "repo": "xbgd-toolbox"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icons/app-icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "星布谷地工具箱"
+    }
+  }
+}

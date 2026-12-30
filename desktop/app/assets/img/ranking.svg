@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420" role="img" aria-label="巨物分类概览示意">
+  <rect width="800" height="420" fill="#EFEFF1"/>
+  <rect x="40" y="36" width="720" height="348" rx="16" fill="#FFFFFF"/>
+  <text x="72" y="82" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="20" font-weight="600" fill="#111827">巨物排行榜 · 分类概览</text>
+  <text x="72" y="106" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13" fill="#8E95A2">最大尺寸与累计捕获次数</text>
+  <line x1="72" y1="126" x2="728" y2="126" stroke="#111827" stroke-opacity="0.07"/>
+  <g font-family="PingFang SC, Microsoft YaHei, sans-serif">
+    <rect x="72" y="152" width="200" height="180" rx="10" fill="#F5F5F7"/>
+    <text x="92" y="182" font-size="13" fill="#4B5563">鱼类</text>
+    <text x="92" y="234" font-size="38" font-weight="600" fill="#111827" font-family="ui-monospace, monospace">216</text>
+    <text x="92" y="262" font-size="12" fill="#8E95A2">最大尺寸</text>
+    <text x="92" y="304" font-size="12" fill="#4B5563" font-family="ui-monospace, monospace">526 种 · 6,089 次</text>
+    <rect x="300" y="152" width="200" height="180" rx="10" fill="#F5F5F7"/>
+    <text x="320" y="182" font-size="13" fill="#4B5563">海岸生物</text>
+    <text x="320" y="234" font-size="38" font-weight="600" fill="#111827" font-family="ui-monospace, monospace">182</text>
+    <text x="320" y="262" font-size="12" fill="#8E95A2">最大尺寸</text>
+    <text x="320" y="304" font-size="12" fill="#4B5563" font-family="ui-monospace, monospace">265 种 · 1,646 次</text>
+    <rect x="528" y="152" width="200" height="180" rx="10" fill="#F5F5F7"/>
+    <text x="548" y="182" font-size="13" fill="#4B5563">昆虫</text>
+    <text x="548" y="234" font-size="38" font-weight="600" fill="#B67845" font-family="ui-monospace, monospace">25</text>
+    <text x="548" y="262" font-size="12" fill="#8E95A2">最大尺寸</text>
+    <text x="548" y="304" font-size="12" fill="#4B5563" font-family="ui-monospace, monospace">255 种 · 1,668 次</text>
+    <text x="72" y="360" font-size="12" fill="#8E95A2">数据来自星光小站公开快照，仅作分类概览</text>
+  </g>
+</svg>

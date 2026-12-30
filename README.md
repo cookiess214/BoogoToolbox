@@ -1,0 +1,199 @@
+# 星布谷地工具箱
+
+《星布谷地》Windows 电脑端攻略与查询工具：快速搜索攻略、按物品类型聚合格连商店星空码、内置星布谷地 BWiki 图鉴、可置顶的游戏悬浮窗，以及基于 GitHub Releases 的内置自动更新。
+
+项目仓库：[https://github.com/cookiess214/xbgd-toolbox](https://github.com/cookiess214/xbgd-toolbox)
+最新版本下载：[https://github.com/cookiess214/xbgd-toolbox/releases/latest](https://github.com/cookiess214/xbgd-toolbox/releases/latest)
+
+> 本仓库为只读用户端公开发行版，仅面向使用者；安装包为 Windows x64 桌面程序。
+
+## 一、功能一览
+
+| 功能 | 说明 |
+| --- | --- |
+| 全站即时搜索 | 按 `/` 聚焦，联合检索攻略、商店条目、星空码、图片、公告与外部站点并高亮命中 |
+| 格连商店 | 按物品名聚合同类物品：上方物品类型列表，下方星空码小窗口；点击类型即列出该物品全部店铺星空码，点击星空码一键复制 |
+| 星空码显示设置 | 右下角悬浮「筛选」按钮：可设置小窗口默认显示数量（8 / 12 / 20 / 40 / 60 或自定义 1–200）、一键展开/收起当前物品全部星空码、切换类型排序；偏好自动保存 |
+| BWiki 图鉴 | 内置「BWiki 图鉴」分区，内嵌 [星布谷地 BWiki](https://wiki.biligame.com/xbgd/首页) 原站：导航、搜索、按钮、攻略、图鉴数据与全部图片资源实时加载，交互与原站一致；支持刷新与在浏览器打开 |
+| 置顶悬浮窗 | `Ctrl+Alt+G` 或顶栏按钮切换；悬浮窗固定在普通窗口与窗口化全屏游戏之上，无边框可拖动、八向调整大小（最小 300×240px）、透明度 40%–100%、记忆位置与尺寸 |
+| 攻略库与图集 | 按分类浏览攻略卡片与图文详情；图片图集展示配图与说明 |
+| 外部站点 | 按分组直达星光小站等常用工具与社区页面 |
+| 站点公告 | 展示来自星光小站的公开公告摘要 |
+| 自动更新 | 启动后自动检查 GitHub Releases 新版本并自动下载，可一键静默安装并重启，也可在退出时自动安装 |
+
+## 二、当前版本资源说明
+
+### 2.1 版本 v1.2.1
+
+每次更新都会递增版本号并发布新的 GitHub Release 版本包。
+
+| 资源 | 内容 |
+| --- | --- |
+| 版本号 | `1.2.1` |
+| 发布标签 | `v1.2.1` |
+| 安装包 | `xbgd-toolbox-setup-1.2.1.exe` |
+| 更新元数据 | `latest.yml`（版本号、安装包文件名、SHA-512、文件大小、发布时间） |
+| 安装包大小 | 122,021,607 字节（约 116.37 MiB） |
+| 安装包 SHA-512 | `FWFu3q3FbgExh3Mg8phdeYZG0KjzOZ0t7Benl8Okk5Ay0cydP/PcDyW1RSP1S3V23nlsGD8piwQExCJ1JGjymA==` |
+| 差量更新索引 | `xbgd-toolbox-setup-1.2.1.exe.blockmap`（129,181 字节） |
+| 适用系统 | Windows 10 / 11，64 位（x64） |
+| 安装方式 | NSIS 安装程序，可选择安装目录、创建桌面与开始菜单快捷方式；无代码签名，首次运行可能弹出 Windows SmartScreen，选择「更多信息 → 仍要运行」 |
+| 直接下载 | [xbgd-toolbox-setup-1.2.1.exe](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.2.1/xbgd-toolbox-setup-1.2.1.exe) |
+
+校验安装包（PowerShell）：
+
+```powershell
+Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.2.1.exe'
+# 输出应与上表 SHA-512 一致
+```
+
+`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.2.1.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
+
+### 2.2 版本历史
+
+| 版本 | 主要变化 |
+| --- | --- |
+| `v1.2.1`（当前） | 整理公开发行内容，仅保留用户端功能与面向使用者的文档；发布新的版本包 |
+| `v1.2.0` | 新增「BWiki 图鉴」分区：内嵌星布谷地 BWiki 原站，完整加载按钮功能、攻略、图鉴与图片资源；默认导航与外部站点新增 BWiki 入口 |
+| `v1.1.0` | 取消手机端，仅保留电脑端；新增 GitHub Releases 自动更新；商店界面升级为「同类物品聚合 + 星空码小窗口 + 悬浮筛选按钮」 |
+| `v1.0.0` | 初版：攻略库、格连商店静态快照与星空码、置顶悬浮窗、外部站点 |
+
+### 2.3 版本发布规则
+
+- 每次更新都会递增版本号（修复或小改动递增 patch，如 `1.2.0 → 1.2.1`；新功能递增 minor，如 `1.2.0 → 1.3.0`）并发布新的 GitHub Release，不修改已发布的旧版本安装包。
+- 推送 `v*` 标签后，`.github/workflows/release.yml` 自动在 `windows-latest` 上构建并发布新的安装包、`latest.yml` 与 blockmap。
+- 已安装旧版本的用户启动时读取最新 Release 的 `latest.yml`，比对版本号后自动下载并校验 SHA-512，完成更新。
+
+## 三、安装与使用
+
+1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.2.1.exe` 并运行安装。
+2. 启动「星布谷地工具箱」。顶栏右侧提供：悬浮窗切换、置顶开关、透明度、版本更新、最小化、关闭。
+3. **游戏中查攻略**：点击悬浮窗按钮或按 `Ctrl+Alt+G` 切到悬浮窗；按住顶栏拖动，拖到四边或四角调整大小；开启置顶后固定在普通窗口与窗口化全屏游戏之上。系统托盘也可随时切换模式、置顶、透明度或检查更新。
+4. **查星空码**：进入「格连商店」，上方选中物品类型，下方小窗口显示该类型全部店铺星空码；点击任意星空码复制。右下角「筛选」按钮可调整默认显示数量或一键展开当前物品全部星空码。
+5. **BWiki 图鉴**：进入「BWiki 图鉴」即可在工具箱内浏览星布谷地 BWiki 首页，顶部导航、图鉴入口、搜索框、活动横幅与图片均与原站一致；工具栏提供「刷新」与「在浏览器打开」，站内新窗口链接或登录流程会在应用内弹窗中打开（共享登录 Cookie）。
+6. **搜索**：在顶栏搜索框输入关键词，使用上下方向键选择结果，回车打开。
+
+> 说明：Windows 下极少数采用「独占全屏」模式的游戏会接管显示层级，任何常规窗口都无法叠加；把游戏切换为「无边框窗口 / 窗口化全屏」即可正常置顶。
+
+## 四、内置自动更新机制
+
+更新由 `electron-updater` 实现，配置源为 `publish: [{ provider: "github", owner: "cookiess214", repo: "xbgd-toolbox" }]`。
+
+- **自动检测**：已打包安装的程序在启动约 3 秒后检查一次 GitHub Releases，此后每 6 小时检查一次；也可点击顶栏「版本更新」或托盘「检查版本更新」手动触发。
+- **自动下载**：检测到更高版本后立即后台下载安装包并显示百分比与已下载/总大小；下载完成后校验 `latest.yml` 提供的 SHA-512。
+- **安装方式**：
+  - 下载完成时弹出提示与「立即更新并安装」按钮，点击后静默安装（NSIS `/S`）并自动重启到新版本；
+  - 正常退出程序时也会自动完成已下载的更新安装；
+  - 勾选更新面板中的「下载完成后自动安装并重启」后，下载结束约 1.5 秒即自动静默安装并重启（默认关闭，避免游戏过程中被打断）；偏好保存在 `%APPDATA%/星布谷地工具箱/update-prefs.json`。
+- **状态提示**：顶栏更新按钮在新版本可用/下载中/已就绪时显示圆点，托盘菜单同步提示「新版本已就绪 · 点击安装」；网络异常时面板显示错误原因，不影响工具箱正常使用。
+- **开发模式**：直接运行源码（`npm start`）时不执行更新检查，面板显示「开发模式：打包安装后启用自动更新」。
+
+## 五、本地开发、构建与测试
+
+网页资源使用原生 ES Modules 与 `fetch`，需经 HTTP 打开，不能直接双击 `file://`：
+
+```bash
+python -m http.server 8000
+# http://localhost:8000/index.html
+```
+
+电脑端开发（首次需在 `desktop/` 执行 `npm ci`）：
+
+```bash
+npm run package         # 将 assets/ 与 data/ 同步到 desktop/app/ 并生成图标
+npm run desktop         # 同步后启动 Electron 电脑端
+npm run desktop:dist    # 同步后构建 Windows 安装包、latest.yml 与 blockmap
+npm test                # 构建与功能回归检查
+npm run fetch:shop      # 刷新格连商店公开数据快照
+```
+
+若 `npm run dist` 下载 Electron 或构建辅助包超时，可设置国内镜像：
+
+```powershell
+$env:ELECTRON_BUILDER_BINARIES_MIRROR = 'https://npmmirror.com/mirrors/electron-builder-binaries/'
+$env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
+npm run desktop:dist
+```
+
+### 发版步骤
+
+```bash
+# 1. 按语义化版本更新 package.json 与 desktop/package.json 的 version
+# 2. 本地验证并构建
+npm test
+npm run fetch:shop
+# 3. 提交并打新标签推送，Actions 自动构建并发布新 Release
+git add .
+git commit -m "release: v1.2.1"
+git tag v1.2.1
+git push origin main --tags
+```
+
+GitHub Actions 工作流：
+
+- `.github/workflows/release.yml`：推送 `v*` 标签时构建并发布新版本 Release（安装包、`latest.yml` 与 blockmap）。
+- `.github/workflows/refresh-shop.yml`：每 6 小时低频采集公开商店快照并同步 `desktop/app/`；无变化时不提交。
+- `.github/workflows/deploy.yml`：可选，将用户端构建发布到 GitHub Pages。
+
+## 六、数据说明与使用边界
+
+### 6.1 格连商店数据
+
+- 数据来源：[星光小站 · 格连商店](https://xbgd.sanha2333.cn/trade/shop)（玩家自建的信息聚合站，非游戏官方）。
+- 源站公开 JSON 接口未返回 `Access-Control-Allow-Origin`，且页面设置 `X-Frame-Options: SAMEORIGIN`，浏览器不能直接跨域请求或 iframe 嵌入，因此采用 **静态快照 + 定时刷新 + 电脑端在线检索**：
+  - `scripts/fetch-shop.mjs` 先请求 `/shop/shop/items/export?format=json` 获取 5000 条「物品名 | 星空码」索引，再串行分页采集详情（默认 50 页 × 100 条，间隔 300ms）并合并补全星空码，生成约 1.7 MB 的 `data/shop-snapshot.json`；可用 `SHOP_PAGES=100 node scripts/fetch-shop.mjs` 扩大覆盖范围。
+  - 手机端与网页端已取消，当前仅保留电脑端；**电脑端 Electron** 搜索时通过主进程按需直连公开搜索接口 `?search=<关键词>`（单次请求 + 10 分钟缓存），可查到快照之外的物品与星空码，结果带「在线」标记。
+  - 不访问任何后台接口、登录态或私有数据，也不保存 `author_uid` 等个人标识字段。
+- 公开内容仅用于《星布谷地》相关查询与个人工具开发，不涉及账号凭证、现金交易或账号买卖；批量获取需控制频率。
+
+### 6.2 BWiki 图鉴
+
+- BWiki 页面通过内嵌方式实时加载自 `https://wiki.biligame.com/xbgd/首页`，页面内容、按钮功能、图鉴数据与图片资源版权归原站及作者所有。
+- 工具箱仅做在线内嵌展示，不在本地镜像、缓存或改写 BWiki 内容；图片来自 `patchwiki.biligame.com` 等原站域名。
+- 需要网络可访问 `wiki.biligame.com`；若内嵌受限，可使用工具栏「在浏览器打开」。
+
+## 七、目录结构
+
+```text
+.
+├── index.html                 # 用户端入口（只读）
+├── package.json               # 脚本与版本
+├── README.md                  # 面向使用者的项目与版本说明
+├── assets/
+│   ├── user/user.js           # 用户端交互逻辑
+│   ├── store.js               # 配置读写、跨窗口实时同步
+│   ├── data.js                # 快照加载、索引与在线补查
+│   ├── client.js              # 悬浮窗控制与自动更新界面
+│   ├── styles.css             # 设计令牌、桌面与悬浮窗样式
+│   ├── icons.js               # 1.5px 线性 SVG 图标集
+│   └── img/                   # 默认攻略配图（SVG）
+├── data/
+│   ├── config.json            # 默认展示配置
+│   └── shop-snapshot.json     # 格连商店公开数据快照
+├── desktop/
+│   ├── main.cjs / preload.cjs # Electron 主进程与安全 IPC 桥
+│   ├── package.json           # Electron 打包与发布配置
+│   ├── icons/                 # 托盘与 512px 应用图标
+│   ├── app/                   # 生成物：用户端静态资源
+│   └── dist/                  # 生成物：安装包、latest.yml、blockmap（gitignore）
+├── scripts/
+│   ├── package.mjs            # 用户端资源与图标同步
+│   ├── verify.mjs             # 构建与功能回归检查
+│   └── fetch-shop.mjs         # 低频快照采集脚本（Node 18+）
+└── .github/workflows/
+    ├── release.yml            # 标签触发：构建并发布 GitHub Release
+    ├── refresh-shop.yml       # 快照定时刷新
+    └── deploy.yml             # 可选：发布到 GitHub Pages
+```
+
+## 八、视觉规范
+
+界面遵循 [de-ai-ui（去 AI 味 UI 四步精修 Skill）](https://github.com/tinydesign-wq/chris-skills)：8px 间距栅格、纯中性灰阶表面配单一暖棕主色、同心圆角阶梯、1.5px 线性图标（零装饰 Emoji）、克制业务文案与 `tabular-nums` 等宽数字；明暗两套主题保持同一视觉秩序。
+
+## 九、常见问题
+
+- **自动更新检查失败**：确认网络可访问 `github.com`；企业网络或代理环境可能拦截 GitHub Release 下载。工具箱仍可离线使用内置快照，也可手动从 Releases 页下载最新安装包覆盖安装。
+- **更新完成后游戏被切到前台**：安装完成会重启程序；若正在游戏，可关闭「下载完成后自动安装并重启」，改在退出程序时自动安装，或点击「立即更新并安装」自行选择时机。
+- **BWiki 图鉴空白或加载较慢**：BWiki 为实时在线站点，请检查网络后点击工具栏「刷新」或「在浏览器打开」；站内登录/新窗口链接会在应用内弹窗打开。
+- **某个物品在商店里搜不到**：静态快照收录最近约 5000 条公开记录；电脑端搜索会自动在线补查源站公开接口，或点击页面底部「星光小站」直达完整实时列表。
+- **悬浮窗无法盖住游戏**：请将游戏切换为「无边框窗口 / 窗口化全屏」模式；独占全屏会接管显示层级。
