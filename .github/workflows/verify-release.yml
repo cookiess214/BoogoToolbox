@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要验证的发布标签，例如 v1.2.2'
+        description: '要验证的发布标签，例如 v1.2.3'
         required: true
         type: string
 
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: 下载 Release 安装包并做端到端验证
+      - name: 下载 Release 安装包并做端到端验证（SHA-512 / 静默安装 / 启动冒烟）
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
