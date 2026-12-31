@@ -16,6 +16,7 @@ const TTL_SEARCH = 2 * 60 * 1000;
 const PORTAL_GROUPS = [
   {
     title: '核心图鉴',
+    source: '星布谷地 BWiki · wiki.biligame.com/xbgd',
     desc: '条目列表、图鉴属性与图片均实时读取自 BWiki',
     items: [
       { title: '植物', desc: '作物、花卉与果实图鉴', icon: 'leaf' },
@@ -28,6 +29,7 @@ const PORTAL_GROUPS = [
   },
   {
     title: '探索与指南',
+    source: '星布谷地 BWiki · wiki.biligame.com/xbgd',
     desc: '星球建设、季节玩法与 Wiki 专题页',
     items: [
       { title: '新手指南', desc: '入门操作与基础玩法', icon: 'book' },
@@ -38,6 +40,15 @@ const PORTAL_GROUPS = [
       { title: '交换日记背景', desc: '友邻交换日记与插图', icon: 'image' },
       { title: '万象馆', desc: '馆藏与收集图鉴', icon: 'book' },
       { title: '友邻档案', desc: '友邻详细信息总览', icon: 'users' },
+    ],
+  },
+  {
+    title: '实用工具',
+    source: '东挽枝工具站 · dongwanzhi.com',
+    desc: '来自东挽枝工具站（dongwanzhi.com）的种植与果王工具，站内直接操作',
+    items: [
+      { title: '种花规划器', desc: '冰凌花等五大金花杂交最优摆阵与进度保存 · 来自东挽枝工具站 dongwanzhi.com', icon: 'leaf', embed: 'https://dongwanzhi.com/#flowers', source: '东挽枝工具站 · dongwanzhi.com' },
+      { title: '焕彩果王', desc: '焕彩果王围花摆阵与历期成果图库 · 来自东挽枝工具站 dongwanzhi.com', icon: 'star', embed: 'https://dongwanzhi.com/#guowang', source: '东挽枝工具站 · dongwanzhi.com' },
     ],
   },
 ];
@@ -148,6 +159,175 @@ async function api(params, { ttl = TTL_PORTAL, force = false } = {}) {
   }, force);
 }
 
+// 门户分组条目导出为搜索索引（用户端全站搜索会合并这些图鉴入口）
+export const WIKI_SEARCH_ENTRIES = PORTAL_GROUPS.flatMap((g) => g.items.map((it) => ({
+  kind: 'wiki',
+  label: '布谷图鉴',
+  source: 'portal',
+  title: it.title,
+  subtitle: it.desc || g.title,
+  body: `${g.title} ${g.desc || ''} ${it.title} ${it.desc || ''}`,
+  tags: g.title || '图鉴',
+  href: `#wiki/page/${encodeURIComponent(it.title)}`,
+  section: 'wiki',
+})));
+
+// 清理 BWiki 搜索摘要中的站点通用头部文字
+function cleanWikiSnippet(raw) {
+  let t = stripTags(raw || '');
+  t = t.replace(/^.*?即可修改页面内容[。.!]?\s*/s, '');
+  t = t.replace(/^.*?即可修改页面内容[。.!]?\s*/s, '');
+  t = t.replace(/^第[一二三四五六七八九十\d]+次来.*?收藏随时查看更新[~～]?\s*/s, '');
+  t = t.replace(/^首页\S*\s*编刷历\s*/, '');
+  t = t.replace(/\s+/g, ' ').trim();
+  if (t.length > 110) t = `${t.slice(0, 110)}…`;
+  return t;
+}
+
+// 从 BWiki 搜索摘要中提取结构化字段（类别/厨具/食材/获得途径/卖价等）
+function parseWikiExtra(text) {
+  const keys = ['类别', '厨具', '食材', '获得途径', '获得方式', '卖价', '售价', '碎钱', '出售价格', '成熟周期', '原产星系'];
+  const positions = keys.map((k) => ({ k, p: text.indexOf(k) })).filter((x) => x.p >= 0).sort((a, b) => a.p - b.p);
+  const out = [];
+  for (let n = 0; n < positions.length; n += 1) {
+    const { k, p } = positions[n];
+    const end = n + 1 < positions.length ? positions[n + 1].p : text.length;
+    let v = text.slice(p + k.length, end).replace(/^[:：\s]+/, '').replace(/\s+/g, ' ').trim();
+    v = v.replace(/\s*(标签|来源|资料|烹饪时间|成熟周期|原产星系|调味)\s*.*$/, '').replace(/[\s.]*$/, '');
+    if (!v || /^[。.·、\s]+$/.test(v)) continue;
+    out.push({ label: k, value: v.slice(0, 46) });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+function wikiIconFor(extra) {
+  const cat = (extra.find((x) => x.label === '类别')?.value || '').toString();
+  if (/菜肴|菜谱|食物|料理/.test(cat)) return 'bowl';
+  if (/生物|鱼类|虫|动物|甲壳|两栖/.test(cat)) return 'fish';
+  if (/家具/.test(cat)) return 'chair';
+  if (/服饰|服装|套装/.test(cat)) return 'shirt';
+  if (/植物|材料|作物|种子|植株|花/.test(cat)) return 'leaf';
+  return 'book';
+}
+
+function wikiSplitNames(v) {
+  return String(v || '').split(/[\s、,，/]+/).map((s) => s.trim()).filter(Boolean);
+}
+
+function wikiParseIngredients(v) {
+  const out = [];
+  const re = /([^\s×xX]+)\s*[×xX]\s*(\d+)/g;
+  let m;
+  while ((m = re.exec(v))) out.push({ name: m[1], count: m[2] });
+  if (!out.length) wikiSplitNames(v).forEach((n) => out.push({ name: n, count: '' }));
+  return out;
+}
+
+// 批量获取原站文件图片（文件:<名称>.png 的缩略图地址）
+async function fetchWikiFileImages(names) {
+  const map = new Map();
+  const uniq = [...new Set(names.filter(Boolean))];
+  for (let i = 0; i < uniq.length; i += 40) {
+    const chunk = uniq.slice(i, i + 40);
+    try {
+      const info = await api({
+        action: 'query',
+        titles: chunk.map((t) => `文件:${t}.png`).join('|'),
+        prop: 'imageinfo',
+        iiprop: 'url',
+        iiurlwidth: '120',
+      }, { ttl: 10 * 60 * 1000 });
+      for (const p of Object.values(info?.query?.pages || {})) {
+        const url = p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url || '';
+        if (!url) continue;
+        const name = String(p.title || '').replace(/^(文件|File):/, '').replace(/\.png$/i, '');
+        if (name) map.set(name, url);
+      }
+    } catch { /* 忽略单批查询失败 */ }
+  }
+  return map;
+}
+
+// 实时搜索 BWiki 图鉴条目（返回标题、摘要、原站图片、菜谱厨具/食材等信息）
+export async function searchWikiPages(rawQuery, limit = 8) {
+  const q = String(rawQuery || '').trim();
+  if (!q) return [];
+  try {
+    const data = await api({
+      action: 'query',
+      list: 'search',
+      srsearch: q,
+      srlimit: String(limit),
+      srnamespace: '0|14',
+      srprop: 'snippet',
+    }, { ttl: 2 * 60 * 1000 });
+    const list = data?.query?.search || [];
+    const rawList = list.map((item) => {
+      const title = item.title || '';
+      const fullSubtitle = cleanWikiSnippet(item.snippet || '');
+      const extra = parseWikiExtra(fullSubtitle);
+      const cat = extra.find((x) => x.label === '类别')?.value || '';
+      const hasRecipeFields = extra.some((x) => x.label === '厨具' || x.label === '食材');
+      const isRecipe = hasRecipeFields || /\u83dc\u80b4|\u83dc\u8c31/.test(cat);
+      // 摘要只保留正文描述，类别/厨具/食材/获得途径等结构化字段交给下方事实行展示
+      let subtitle = fullSubtitle;
+      const cut = fullSubtitle.search(/\s*(?:\u7c7b\u522b|\u53a8\u5177|\u98df\u6750|\u83b7\u5f97\u9014\u5f84|\u83b7\u5f97\u65b9\u5f0f)\s*/);
+      if (cut > 4) subtitle = fullSubtitle.slice(0, cut).trim();
+      return { title, subtitle, extra, isRecipe };
+    });
+    const needNames = [];
+    for (const r of rawList) {
+      if (!r.title) continue;
+      needNames.push(r.title);
+      if (!r.isRecipe) continue;
+      const pot = r.extra.find((x) => x.label === '厨具');
+      if (pot) wikiSplitNames(pot.value).forEach((n) => needNames.push(n));
+      const ing = r.extra.find((x) => x.label === '食材');
+      if (ing) wikiParseIngredients(ing.value).forEach((it) => needNames.push(it.name));
+    }
+    const imgMap = await fetchWikiFileImages(needNames);
+    return rawList.map((r) => {
+      const title = r.title;
+      const wikiExtra = r.extra.filter((x) => x.label !== '厨具' && x.label !== '食材');
+      const recipeExtra = [];
+      const pot = r.extra.find((x) => x.label === '厨具');
+      if (pot) {
+        recipeExtra.push({
+          label: '厨具',
+          items: wikiSplitNames(pot.value).map((n) => ({ name: n, img: imgMap.get(n) || '' })),
+        });
+      }
+      const ing = r.extra.find((x) => x.label === '食材');
+      if (ing) {
+        recipeExtra.push({
+          label: '食材',
+          items: wikiParseIngredients(ing.value).map((it) => ({ name: it.name, count: it.count, img: imgMap.get(it.name) || '' })),
+        });
+      }
+      return {
+        kind: 'wiki',
+        label: '图鉴',
+        source: 'bwiki',
+        title,
+        subtitle: r.subtitle,
+        body: '',
+        tags: 'BWiki 图鉴',
+        href: `#wiki/page/${encodeURIComponent(title)}`,
+        image: imgMap.get(title) || '',
+        icon: wikiIconFor(r.extra),
+        extra: wikiExtra,
+        wikiExtra,
+        recipeExtra,
+        isRecipe: r.isRecipe,
+        section: 'wiki',
+      };
+    }).filter((x) => x.title);
+  } catch {
+    return [];
+  }
+}
+
 // ---------------- 路由 ----------------
 export function parseWikiRoute(rawHash) {
   const raw = String(rawHash || '').replace(/^#/, '');
@@ -203,6 +383,21 @@ function crumb(items) {
   }).join('');
 }
 
+// 同板块快速切换条：当前页面属于某个分组（核心图鉴 / 探索与指南 / 实用工具）时，在顶栏下方渲染同组快捷入口
+function groupBarFor(pageTitle) {
+  const title = String(pageTitle || '');
+  const group = PORTAL_GROUPS.find((g) => g.items.some((it) => it.title === title));
+  if (!group) return '';
+  const items = group.items.map((it, i) => `
+    <a class="wk-gb-item${it.title === title ? ' is-active' : ''}" style="--i:${i}" href="#wiki/page/${encodeURIComponent(it.title)}" title="${esc(it.desc)}">
+      ${icon(it.icon, 14)}<span>${esc(it.title)}</span>
+    </a>`).join('');
+  return `<div class="wk-groupbar" role="navigation" aria-label="${esc(group.title)}快速切换">
+    <span class="wk-gb-label" title="${esc(group.source || '')}">${icon('grid', 13)}${esc(group.title)}</span>
+    <div class="wk-gb-items">${items}</div>
+  </div>`;
+}
+
 function statsHtml(stats, error) {
   if (error) return `<span class="wk-stats-error">实时统计暂不可用：${esc(error.message || '网络错误')}</span>`;
   if (!stats) return '<span class="wk-stats-loading"><span class="wk-spinner sm"></span>正在读取 WIKI 统计…</span>';
@@ -214,7 +409,7 @@ function statsHtml(stats, error) {
 function portalHtml() {
   const homeTitle = configuredHomeTitle();
   const groupHtml = PORTAL_GROUPS.map((group) => `<section class="wk-portal-section">
-    <div class="wk-portal-head"><h2>${esc(group.title)}</h2><span>${esc(group.desc)}</span></div>
+    <div class="wk-portal-head"><div class="wk-portal-heading"><h2>${esc(group.title)}</h2>${group.source ? `<span class="wk-portal-source">${icon('globe', 12)}来自 ${esc(group.source)}</span>` : ''}</div><span>${esc(group.desc)}</span></div>
     <div class="wk-portal-grid">${group.items.map((item) => `<a class="wk-portal-card" href="#wiki/page/${encodeURIComponent(item.title)}">
       <span class="wk-portal-ico">${icon(item.icon, 20)}</span>
       <span class="wk-portal-body"><strong>${esc(item.title)}</strong><small>${esc(item.desc)}</small></span>
@@ -477,7 +672,8 @@ p { margin: .7em 0; }
 ul, ol { padding-left: 1.6em; margin: .6em 0; }
 li { margin: .25em 0; }
 img { max-width: 100%; height: auto; }
-img.wiki-img { cursor: zoom-in; border-radius: 2px; background: #f8f9fa; }
+/* 图片不带灰白底色块：透明 PNG 直接融入纸面底色（xbgdtool 同款做法） */
+img.wiki-img { cursor: zoom-in; border-radius: 2px; background: transparent; }
 img.wiki-img:hover { outline: 2px solid #a2c1f0; }
 .wiki-img-missing { display: inline-block; padding: 2px 6px; border: 1px dashed #c8ccd1; color: #72777d; font-size: 12px; }
 table { border-collapse: collapse; max-width: 100%; }
@@ -490,7 +686,7 @@ table.infobox, .infobox { float: right; clear: right; width: 320px; max-width: 1
 .infobox th { background: #eaecf0; text-align: left; }
 figure, .thumb, .thumbinner { max-width: 100%; }
 .thumb { margin: .6em 0; }
-.thumbinner { border: 1px solid #c8ccd1; background: #f8f9fa; padding: 3px; border-radius: 4px; width: auto !important; }
+.thumbinner { border: 1px solid #c8ccd1; background: transparent; padding: 3px; border-radius: 4px; width: auto !important; }
 .thumbcaption { font-size: 13px; color: #54595d; padding: 4px 6px; line-height: 1.5; }
 .gallery { display: flex; flex-wrap: wrap; gap: 10px; }
 .gallerybox { max-width: 100%; }
@@ -636,8 +832,23 @@ img.wiki-img.is-broken { display: none !important; }
 .wk-icon-card-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: center; }
 .wk-icon-stars { color: #d99a2b; font-size: 11px; }
 .wk-icon-qty { font-size: 11px; color: #8a6e4c; font-variant-numeric: tabular-nums; }
+@keyframes gbIn { from { opacity: 0; transform: translateY(calc(var(--amp-y) / 2)); } }
 .wk-icon-empty { grid-column: 1 / -1; padding: 22px; text-align: center; color: #8a6e4c; border: 1px dashed #d8bf95; border-radius: 10px; background: #fbf3e2; }
 @media (max-width: 720px) { .wk-icon-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } }
+/* ===== 原站资料（.xbgd-it）扁平统一：与软件暖金扁平 UI 对齐（压过原站内嵌深棕卡头与厚重阴影）===== */
+.xbgd-it { background: #FFFBF2 !important; border: 1px solid #E2CFA9 !important; border-radius: 14px !important; box-shadow: none !important; }
+.xbgd-it-head { padding: 10px 14px !important; color: #5a3517 !important; background: linear-gradient(180deg, #F6EAD4, #F2E2C4) !important; border-bottom: 1px solid #E6D5B7 !important; border-radius: 13px 13px 0 0 !important; }
+.xbgd-it-name { color: #4a2d12 !important; }
+.xbgd-it-no { color: #a5732d !important; }
+.xbgd-it-kind { color: #6b4a24 !important; background: rgba(255, 255, 255, .6) !important; border-color: #dcc79d !important; }
+.xbgd-it-body { background: #FFFBF2 !important; }
+.xbgd-it-desc { background: #FFFDF7 !important; }
+.xbgd-it-rows { gap: 0 !important; }
+.xbgd-it-row { background: transparent !important; border-radius: 0 !important; border-bottom: 1px dashed #E4D2AC !important; padding: 8px 4px !important; }
+.xbgd-it-row:last-child { border-bottom: 0 !important; }
+.xbgd-it-way { background: #F8EFD9 !important; }
+.xbgd-it-note { background: #FFFDF7 !important; }
+.xbgd-it-badge.xbgd-it-score, .xbgd-it-score { color: #5b3415 !important; background: linear-gradient(180deg, #ffd771, #f0aa2f) !important; box-shadow: none !important; }
 `;
 
 function buildToc(shadow) {
@@ -686,15 +897,55 @@ function extractCodex(html) {
   return entries.length ? { page, entries } : null;
 }
 
+// 图鉴字段定义：cfg.x 存的是标签名，数据实际落在 x1..xN 键上
+function codexFieldsFor(page) {
+  const cfg = CODEX_CFG[page] || null;
+  if (!cfg || !Array.isArray(cfg.x) || !cfg.x.length) return [];
+  return cfg.x.map((label, i) => ({ key: `x${i + 1}`, label }));
+}
+
+// 图鉴目录数据暂存（sessionStorage）：供详情页按名称命中后渲染结构化卡片与主从分栏列表
+function saveCodexCache(page, entries) {
+  try {
+    const byName = {};
+    for (const e of entries) byName[e.name] = e;
+    sessionStorage.setItem('wk-codex-cache', JSON.stringify({ page, fields: codexFieldsFor(page), byName, names: entries.map((e) => e.name) }));
+  } catch { /* 空间不足或不可用时静默跳过 */ }
+}
+function readCodexCache() {
+  try {
+    const data = JSON.parse(sessionStorage.getItem('wk-codex-cache') || 'null');
+    return data && data.byName && Array.isArray(data.fields) ? data : null;
+  } catch { return null; }
+}
+function codexDetailFor(title, html) {
+  const cache = readCodexCache();
+  if (cache && cache.byName[title]) return { entry: cache.byName[title], fields: cache.fields, page: cache.page };
+  const codex = extractCodex(html);
+  if (codex && codex.entries.length) {
+    const hit = codex.entries.find((e) => e.name === title);
+    if (hit) return { entry: hit, fields: codexFieldsFor(codex.page), page: codex.page };
+  }
+  return null;
+}
+
+// 外部图片接入去白底处理（img-white.js 提供；未加载时静默跳过）
+function enhanceCodexImgs(scope) {
+  if (!window.ImgWhite || !scope) return;
+  scope.querySelectorAll('.wk-codex-thumb img, .wk-friend-card img, .wk-detail-visual img').forEach((el) => {
+    try { window.ImgWhite.enhance(el); } catch { /* ignore */ }
+  });
+}
+
 function renderCodexCatalog(root, { title, displayTitle, codex, actions }) {
   const entries = codex.entries;
   const tabs = [...new Set(entries.map((e) => e.cat).filter(Boolean))];
   const cfg = CODEX_CFG[codex.page] || null;
-  const xKeys = cfg?.x || ['x1', 'x2', 'x3', 'x4', 'x5', 'x6'];
-  const DIMS = cfg?.filters || [
-    ...xKeys.map((k, i) => ({ key: k, label: `条件${i + 1}` })),
-    { key: 'group', label: '分组' },
-  ];
+  const xKeys = cfg?.x?.length ? cfg.x.map((_, i) => `x${i + 1}`) : ['x1', 'x2', 'x3', 'x4', 'x5', 'x6'];
+  const xLabels = cfg?.x?.length ? cfg.x : xKeys.map((k, i) => `条件${i + 1}`);
+  const fieldDefs = xKeys.map((k, i) => ({ key: k, label: xLabels[i] }));
+  saveCodexCache(codex.page, entries);
+  const DIMS = cfg?.filters?.length ? cfg.filters : [...fieldDefs, { key: 'group', label: '分组' }];
   const state = { tab: tabs[0] || '', filter: {}, q: '', sort: 'no', expanded: {} };
   const CHIP_COLLAPSE = 8;
 
@@ -742,6 +993,7 @@ function renderCodexCatalog(root, { title, displayTitle, codex, actions }) {
   }
 
   root.innerHTML = `${topbar({ breadcrumb: crumb([{ label: 'Wiki 首页', href: '#wiki' }, { label: title }]), showSearch: true, actions })}
+    ${groupBarFor(title)}
     <article class="wk-article">
       <header class="wk-article-head">
         <div class="wk-readonly-line"><span class="wk-badge">只读图鉴</span><span>已转换为可筛选视图 · 数据来自 BWiki 原站</span></div>
@@ -759,7 +1011,10 @@ function renderCodexCatalog(root, { title, displayTitle, codex, actions }) {
   function paintResults() {
     const list = results();
     const grid = box.querySelector('.wk-codex-grid');
-    if (grid) grid.innerHTML = list.map(cardHtml).join('') || '<div class="wk-codex-empty">没有符合条件的条目</div>';
+    if (grid) {
+      grid.innerHTML = list.map(cardHtml).join('') || '<div class="wk-codex-empty">没有符合条件的条目</div>';
+      enhanceCodexImgs(grid);
+    }
     const count = box.querySelector('.wk-codex-count');
     if (count) count.textContent = `${list.length} / ${entries.length}`;
   }
@@ -797,6 +1052,7 @@ function renderCodexCatalog(root, { title, displayTitle, codex, actions }) {
       ${tabs.length > 1 ? `<div class="wk-codex-tabs">${tabHtml}</div>` : ''}
       ${dimHtml ? `<div class="wk-codex-filters">${dimHtml}</div>` : ''}
       <div class="wk-codex-grid">${list.map(cardHtml).join('') || '<div class="wk-codex-empty">没有符合条件的条目</div>'}</div>`;
+    enhanceCodexImgs(box);
   }
   box.addEventListener('input', (e) => {
     if (e.target.matches('[data-codex-q]')) { state.q = e.target.value; paintResults(); }
@@ -821,6 +1077,236 @@ function renderCodexCatalog(root, { title, displayTitle, codex, actions }) {
     if (more) { state.expanded[more.dataset.codexMore] = true; paint(); return; }
   });
   paint();
+}
+
+// 解析 BWiki 条目详情页中的 .xbgd-it 结构，转换为本软件统一 UI 所需的数据
+function parseCodexOrigin(html) {
+  if (!html) return null;
+  try {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = sanitizeWikiHtml(html);
+    const frag = tpl.content;
+    const it = frag.querySelector('.xbgd-it');
+    if (!it) return null;
+    const head = it.querySelector('.xbgd-it-head');
+    const no = head?.querySelector('.xbgd-it-no')?.textContent?.trim() || '';
+    const kind = head?.querySelector('.xbgd-it-kind')?.textContent?.trim() || '';
+    const badges = [...(head?.querySelectorAll('.xbgd-it-badge') || [])]
+      .map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const descEl = it.querySelector('.xbgd-it-desc');
+    let power = '';
+    let descHtml = '';
+    if (descEl) {
+      const clone = descEl.cloneNode(true);
+      const p = clone.querySelector('.xbgd-it-power');
+      if (p) { power = (p.textContent || '').trim(); p.remove(); }
+      descHtml = clone.innerHTML.trim();
+    }
+    let mainImg = '';
+    it.querySelectorAll('.xbgd-it-pic img').forEach((im) => {
+      const alt = im.getAttribute('alt') || '';
+      if (/Bg Quality|背景|品质/i.test(alt)) return;
+      if (!mainImg) mainImg = im.getAttribute('src') || '';
+    });
+    const rows = [];
+    it.querySelectorAll('.xbgd-it-row').forEach((row) => {
+      const kEl = row.querySelector('.xbgd-it-k');
+      const vEl = row.querySelector('.xbgd-it-v');
+      if (!kEl || !vEl) return;
+      const kClone = kEl.cloneNode(true);
+      kClone.querySelectorAll('img, .ico').forEach((x) => x.remove());
+      const label = (kClone.textContent || '').replace(/\s+/g, ' ').trim();
+      const tokens = [];
+      const walk = (node) => {
+        if (node.nodeType === 3) {
+          const t = (node.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!t) return;
+          if (/^[→\-–—>]+$/.test(t)) tokens.push({ t: 'arrow' });
+          else tokens.push({ t: 'text', v: t });
+          return;
+        }
+        if (node.nodeType !== 1) return;
+        const el = node;
+        if (el.classList.contains('xbgd-icon')) {
+          const a = el.querySelector('a');
+          const img = el.querySelector('img');
+          const nm = (el.querySelector('.xbgd-icon-name')?.textContent || a?.getAttribute('title') || '').trim();
+          tokens.push({ t: 'icon', name: nm, href: a?.getAttribute('href') || '', img: img?.getAttribute('src') || '' });
+          return;
+        }
+        if (el.classList.contains('xbgd-it-tag')) {
+          tokens.push({ t: 'chip', v: (el.textContent || '').trim() });
+          return;
+        }
+        if (el.tagName === 'BR') { tokens.push({ t: 'break' }); return; }
+        el.childNodes.forEach(walk);
+      };
+      vEl.childNodes.forEach(walk);
+      const clean = [];
+      for (const tk of tokens) {
+        if (tk.t === 'text') {
+          const prev = clean[clean.length - 1];
+          if (prev && prev.t === 'text') prev.v = `${prev.v} ${tk.v}`.replace(/\s+/g, ' ');
+          else clean.push({ ...tk });
+        } else clean.push(tk);
+      }
+      if (label || clean.length) rows.push({ label, tokens: clean });
+    });
+    it.remove();
+    frag.querySelectorAll('h2, h3').forEach((h) => {
+      const txt = (h.textContent || '').replace(/\s+/g, ' ').trim();
+      if (txt === '基本信息' || txt === '基本数据') h.remove();
+    });
+    frag.querySelectorAll('.xbgd-crumb, .xbgd-tip, #bread-edit, .bread-edit, .mw-editsection, .toc, #toc, .mw-jump-link').forEach((x) => x.remove());
+    const holder = document.createElement('div');
+    holder.appendChild(frag);
+    return { no, kind, badges, power, descHtml, mainImg, rows, remaining: holder.innerHTML.trim() };
+  } catch { return null; }
+}
+
+const CD_ORIGIN_CSS = `
+:host { display: block; background: transparent !important; }
+.mw-parser-output { margin: 0; font-size: 13px; line-height: 1.8; color: var(--wk-ink-2); }
+.mw-parser-output * { background-color: transparent !important; box-shadow: none !important; }
+.mw-parser-output img { background: transparent !important; }
+.mw-parser-output h2, .mw-parser-output h3, .mw-parser-output h4 {
+  margin: 14px 0 8px; padding: 0; font-size: 13.5px; font-weight: 700;
+  color: var(--wk-brown-deep); background: none; border: 0;
+}
+.mw-parser-output h2:first-child, .mw-parser-output h3:first-child { margin-top: 0; }
+.mw-parser-output p { margin: 0 0 8px; }
+.mw-parser-output ul, .mw-parser-output ol { margin: 0 0 10px; padding-left: 18px; }
+.mw-parser-output li { margin-bottom: 4px; }
+.mw-parser-output a { color: var(--wk-brown) !important; text-decoration: none; }
+.mw-parser-output a:hover { text-decoration: underline; }
+.mw-parser-output table { width: 100%; border-collapse: collapse; margin: 8px 0; background: transparent; }
+.mw-parser-output th, .mw-parser-output td { padding: 7px 8px; border: 0; border-bottom: 1px dashed var(--wk-line-2) !important; text-align: left; font-size: 12.5px; }
+.mw-parser-output th { color: var(--wk-ink-2); font-weight: 600; }
+.mw-parser-output div, .mw-parser-output table, .mw-parser-output .thumbinner { border-color: var(--wk-line-2) !important; border-radius: 12px; }
+.mw-parser-output .xbgd-it, .mw-parser-output .xbgd-crumb, .mw-parser-output .xbgd-tip, .mw-parser-output .toc, .mw-parser-output .mw-editsection { display: none !important; }
+.mw-parser-output img { vertical-align: middle; max-width: 100%; height: auto; }
+.mw-parser-output .xbgd-icon-name a { color: var(--wk-ink-2) !important; }
+.mw-parser-output .xbgd-icon-disc img { width: 28px; height: 28px; }
+`;
+
+function cdTokensHtml(tokens) {
+  return tokens.map((tk) => {
+    if (tk.t === 'icon') {
+      const rawHref = tk.href && tk.href !== '#' ? tk.href : '';
+      const href = rawHref || (tk.name ? `#wiki/page/${encodeURIComponent(tk.name)}` : '#wiki');
+      return `<a class="cd-entity" href="${esc(href)}" title="${esc(tk.name)}">
+        <span class="cd-entity-thumb">${tk.img ? `<img src="${esc(tk.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('image', 14)}</span>
+        <span class="cd-entity-name">${esc(tk.name)}</span>
+      </a>`;
+    }
+    if (tk.t === 'arrow') return `<span class="cd-arrow">${icon('arrowRight', 12)}</span>`;
+    if (tk.t === 'chip') return `<span class="cd-chip">${esc(tk.v)}</span>`;
+    if (tk.t === 'break') return '<br>';
+    return `<span class="cd-text">${esc(tk.v)}</span>`;
+  }).join('');
+}
+
+// 结构化图鉴详情：统一软件 UI 风格（hero + 属性面板 + 获取与资料），不再直接堆叠原站样式
+function renderCodexDetail(root, { title, displayTitle, entry, fields, page, actions, html }) {
+  const origin = parseCodexOrigin(html);
+  const fieldList = (fields || []).filter((f) => f && entry[f.key]);
+  const stars = '★'.repeat(Math.max(0, Math.min(6, Number(entry.rarity) || 0)));
+  const chips = [entry.cat, entry.group].filter(Boolean);
+  if (origin?.kind && !chips.includes(origin.kind)) chips.unshift(origin.kind);
+  const name = entry.name || origin?.name || displayTitle || title;
+  const imgSrc = entry.img || origin?.mainImg || '';
+  const noText = entry.no || origin?.no || '';
+
+  const originRows = origin?.rows || [];
+  const covered = new Set(originRows.map((r) => r.label));
+  const extraFields = fieldList.filter((f) => !covered.has(f.label));
+  const originRowsHtml = originRows.map((r) => {
+    const rich = r.tokens.some((tk) => tk.t === 'icon');
+    return `<div class="cd-row${rich ? ' is-rich' : ''}">
+      <span class="cd-row-k">${esc(r.label)}</span>
+      <span class="cd-row-v">${cdTokensHtml(r.tokens)}</span>
+    </div>`;
+  }).join('');
+  const extraRowsHtml = extraFields.map((f) => `<div class="cd-row">
+      <span class="cd-row-k">${esc(f.label)}</span>
+      <span class="cd-row-v"><span class="cd-text">${esc(entry[f.key])}</span></span>
+    </div>`).join('');
+  const rowsHtml = originRowsHtml || extraRowsHtml;
+
+  const crumbTrail = [{ label: '布谷图鉴', href: '#wiki' }];
+  if (page) crumbTrail.push({ label: page, href: `#wiki/page/${encodeURIComponent(page)}` });
+  crumbTrail.push({ label: title });
+
+  // 主从分栏：父图鉴目录条目可复用时，列表收窄居左、详情在右侧
+  const cache = readCodexCache();
+  const parentNames = cache && cache.byName ? (cache.names || Object.keys(cache.byName)) : [];
+  let splitSide = '';
+  if (parentNames.length > 1) {
+    const items = parentNames.map((n) => {
+      const e = cache.byName[n];
+      if (!e) return '';
+      const active = n === title;
+      return `<a class="wk-split-item${active ? ' is-active' : ''}" href="#wiki/page/${encodeURIComponent(n)}">
+        <span class="wk-split-thumb">${e.img ? `<img src="${esc(e.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('image', 14)}</span>
+        <span class="wk-split-name">${esc(n)}</span>
+      </a>`;
+    }).join('');
+    splitSide = `<aside class="wk-split-side">
+      ${page ? `<a class="wk-split-back" href="#wiki/page/${encodeURIComponent(page)}">${icon('arrowLeft', 14)}<span>${esc(page)}</span></a>` : ''}
+      <div class="wk-split-list">${items}</div>
+    </aside>`;
+  }
+
+  const hasMore = origin?.remaining && stripTags(origin.remaining).length > 12;
+  const articleHtml = `<article class="wk-article wk-detail cd-detail">
+      <header class="cd-hero">
+        <div class="cd-visual">${imgSrc
+          ? `<img src="${esc(imgSrc)}" alt="${esc(name)}" referrerpolicy="no-referrer">`
+          : `<span class="cd-noimg">${icon('image', 34)}</span>`}</div>
+        <div class="cd-info">
+          <div class="cd-badges">
+            <span class="cd-badge">${icon('book', 13)}图鉴详情</span>
+            ${chips.map((c) => `<span class="cd-chip">${esc(c)}</span>`).join('')}
+            ${(origin?.badges || []).map((b) => `<span class="cd-score">${esc(b)}</span>`).join('')}
+          </div>
+          <h1 class="cd-title">${esc(displayTitle || name)}</h1>
+          <div class="cd-meta">
+            ${noText ? `<span class="cd-no">#${esc(noText)}</span>` : ''}
+            ${stars ? `<span class="cd-stars" aria-label="稀有度">${stars}</span>` : ''}
+          </div>
+          ${origin?.power ? `<div class="cd-power">${esc(origin.power)}</div>` : ''}
+          ${origin?.descHtml ? `<div class="cd-desc">${origin.descHtml}</div>` : ''}
+        </div>
+      </header>
+      <section class="cd-card">
+        <div class="cd-card-title">${icon('grid', 15)}<span>基础属性</span></div>
+        <div class="cd-rows">${rowsHtml || '<div class="cd-empty">暂无更多属性数据</div>'}</div>
+        ${originRowsHtml && extraRowsHtml ? `<div class="cd-rows cd-rows-extra">${extraRowsHtml}</div>` : ''}
+      </section>
+      ${hasMore ? `<section class="cd-card cd-origin-card">
+        <div class="cd-card-title">${icon('book', 15)}<span>获取与补充资料</span></div>
+        <div class="cd-origin-host" data-wiki-origin-host></div>
+      </section>` : ''}
+      <footer class="cd-foot">数据与图片来自 <a href="#wiki/page/${encodeURIComponent(page || title)}">星布谷地 BWiki · ${esc(page || title)}</a> · <a href="#wiki/site/${encodeURIComponent(title)}">原站页面</a> · 仅作只读浏览</footer>
+    </article>`;
+
+  root.innerHTML = `${topbar({ breadcrumb: crumb(crumbTrail), showSearch: true, actions })}
+    ${groupBarFor(page || title)}
+    ${splitSide ? `<div class="wk-split">${splitSide}<section class="wk-split-detail">${articleHtml}</section></div>` : articleHtml}`;
+
+  const originHost = root.querySelector('[data-wiki-origin-host]');
+  if (originHost && origin?.remaining) {
+    const originShadow = originHost.attachShadow({ mode: 'open' });
+    originShadow.innerHTML = `<style>${ARTICLE_BASE_CSS}${CD_ORIGIN_CSS}</style>${origin.remaining}`;
+    if (window.ImgWhite && typeof window.ImgWhite.enhance === 'function') {
+      originShadow.querySelectorAll('img').forEach((im) => { try { window.ImgWhite.enhance(im); } catch { /* ignore */ } });
+    }
+  }
+
+  // 图片去白底：主图 + 侧栏 + 属性里的道具图标
+  root.querySelectorAll('.cd-visual img, .wk-split-thumb img, .cd-entity-thumb img').forEach((im) => {
+    try { window.ImgWhite?.enhance(im); } catch { /* ignore */ }
+  });
 }
 
 // 通用图标网格适配：当页面以 .xbgd-icon 图标为主体时，转为可搜索/按稀有度筛选的卡片网格
@@ -885,6 +1371,7 @@ function renderFriendCodex(root, { title, displayTitle, entries, actions }) {
     </a>`;
   }
   root.innerHTML = `${topbar({ breadcrumb: crumb([{ label: 'Wiki 首页', href: '#wiki' }, { label: title }]), showSearch: true, actions })}
+    ${groupBarFor(title)}
     <article class="wk-article">
       <header class="wk-article-head">
         <div class="wk-readonly-line"><span class="wk-badge">只读图鉴</span><span>已转换为可筛选视图 · 数据来自 BWiki 原站</span></div>
@@ -922,6 +1409,7 @@ function renderFriendCodex(root, { title, displayTitle, entries, actions }) {
       </div>
       <div class="wk-codex-filters">${dimHtml}</div>
       <div class="wk-codex-grid">${list.map(cardHtml).join('') || '<div class="wk-codex-empty">没有符合条件的友邻</div>'}</div>`;
+    enhanceCodexImgs(box);
   }
   box.addEventListener('input', (e) => { if (e.target.matches('[data-friend-q]')) { state.q = e.target.value; paintResults(); } });
   box.addEventListener('click', (e) => {
@@ -1023,7 +1511,15 @@ function renderArticle(root, data) {
     renderFriendCodex(root, { title, displayTitle, entries: friendEntries, actions: articleActions(title) });
     return;
   }
+  const detail = codexDetailFor(data.routeTitle || title, data.html);
+  if (detail && (detail.fields.some((f) => detail.entry[f.key]) || detail.entry.img)) {
+    renderCodexDetail(root, {
+      title, displayTitle, entry: detail.entry, fields: detail.fields, page: detail.page, actions: articleActions(title), html: data.html,
+    });
+    return;
+  }
   root.innerHTML = `${topbar({ breadcrumb: crumb([{ label: 'Wiki 首页', href: '#wiki' }, { label: title }]), showSearch: true, actions: articleActions(title) })}
+    ${groupBarFor(title)}
     <article class="wk-article">
       <header class="wk-article-head">
         <div class="wk-readonly-line"><span class="wk-badge">只读</span><span>内容实时读取自星布谷地 BWiki · 无登录与编辑功能</span></div>
@@ -1104,7 +1600,28 @@ function renderArticleError(root, title, err) {
     </div>`;
 }
 
+// 外部工具嵌入页：PORTAL_GROUPS 中带 embed 的条目（如东挽枝工具站的种花规划器 / 焕彩果王）
+// 站点未设置 X-Frame-Options，主进程对 subFrame 剥离防护头后可直接内嵌操作
+function mountWikiEmbed(root, route, item) {
+  const title = route.title || item.title;
+  root.innerHTML = `${topbar({
+    breadcrumb: crumb([{ label: '布谷图鉴首页', href: '#wiki' }, { label: title }]),
+    showSearch: false,
+  })}
+    ${groupBarFor(title)}
+    <div class="wk-embed-view">
+      <div class="wk-embed-head">
+        <div><h1>${esc(item.title)}</h1><p>${esc(item.desc || '')}</p></div>
+        <span class="wk-embed-source">${icon('globe', 13)}来自 ${esc(item.source || '外部工具站')}</span>
+      </div>
+      <div class="wk-embed-frame"><iframe src="${esc(item.embed)}" title="${esc(item.title)}" referrerpolicy="no-referrer"></iframe></div>
+      <div class="wk-embed-note">${icon('info', 14)}<span>工具内容由 ${esc(item.source || '外部工具站')} 提供，可在上方区域直接操作；工具数据保存在该站点本地。</span></div>
+    </div>`;
+}
+
 async function mountArticle(root, route, { isCurrent, force = false }) {
+  const embedItem = PORTAL_GROUPS.flatMap((g) => g.items).find((it) => it.embed && it.title === (route.title || ''));
+  if (embedItem) { mountWikiEmbed(root, route, embedItem); return; }
   const title = route.title || WIKI_HOME_TITLE;
   root.innerHTML = articleSkeleton(title);
   try {

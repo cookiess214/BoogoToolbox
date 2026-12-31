@@ -1,8 +1,8 @@
 {
-  "name": "xbgd-guide-toolbox-desktop",
-  "productName": "星布谷地工具箱",
-  "version": "1.4.4",
-  "description": "星布谷地工具箱电脑端：攻略查询、置顶悬浮窗与 GitHub Releases 自动更新",
+  "name": "boogo-toolbox-desktop",
+  "productName": "布谷工具箱",
+  "version": "2.0.0",
+  "description": "布谷工具箱（BoogoToolbox）电脑端：星谷交易/社区、布谷图鉴、蓝图与地图、置顶悬浮窗与自动更新",
   "main": "main.cjs",
   "private": true,
   "scripts": {
@@ -19,8 +19,8 @@
   },
   "build": {
     "appId": "cn.xbgd.guide.toolbox",
-    "productName": "星布谷地工具箱",
-    "artifactName": "xbgd-toolbox-setup-${version}.${ext}",
+    "productName": "布谷工具箱",
+    "artifactName": "boogo-toolbox-setup-${version}.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -49,7 +49,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "星布谷地工具箱"
-    }
+      "shortcutName": "布谷工具箱"
+    },
+    "executableName": "BoogoToolbox"
   }
 }

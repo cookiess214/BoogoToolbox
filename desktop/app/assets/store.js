@@ -55,7 +55,7 @@ export function normalizeConfig(raw) {
   cfg.schemaVersion = 1;
   cfg.updatedAt = cfg.updatedAt || new Date().toISOString();
   cfg.brand = isPlainObject(cfg.brand) ? cfg.brand : {};
-  cfg.brand.name = String(cfg.brand.name || '星布谷地攻略工具箱');
+  cfg.brand.name = String(cfg.brand.name || '布谷工具箱');
   cfg.brand.subtitle = String(cfg.brand.subtitle || '');
   cfg.brand.footer = String(cfg.brand.footer || '');
   cfg.theme = ['light', 'dark', 'auto'].includes(cfg.theme) ? cfg.theme : 'light';

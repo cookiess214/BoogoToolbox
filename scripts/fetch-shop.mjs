@@ -35,7 +35,7 @@ async function getText(path, retries = 1) {
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
       const res = await fetch(url, {
-        headers: { Accept: 'application/json, text/plain', 'User-Agent': 'xbgd-guide-toolbox/2.0 (+GitHub Pages static snapshot)' },
+        headers: { Accept: 'application/json, text/plain', 'User-Agent': 'BoogoToolbox/2.0 (+GitHub Pages static snapshot)' },
         signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -1,0 +1,2 @@
+[39184:0101/044600.135:ERROR:electron\shell\common\node_bindings.cc:505] Most NODE_OPTIONs are not supported in packaged apps. See documentation for more details.
+[39184:0101/044600.135:ERROR:electron\shell\common\node_bindings.cc:505] Most NODE_OPTIONs are not supported in packaged apps. See documentation for more details.

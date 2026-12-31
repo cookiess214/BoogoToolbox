@@ -3,6 +3,12 @@ import { icon } from './icons.js';
 import { toast } from './store.js';
 
 const root = document.documentElement;
+root.dataset.client = window.desktopBridge ? 'desktop' : (window.XbgdAndroid ? 'android' : 'web');
+// 安卓系统悬浮窗内打开的页面（FloatingWindowService 追加 ?float=1）：隐藏顶栏并紧凑化底部导航
+try { if (new URLSearchParams(location.search).has('float')) root.dataset.float = '1'; } catch { /* ignore */ }
+if (window.desktopBridge) {
+  try { if (new URLSearchParams(location.search).has('floatsearch')) root.dataset.desktopsearch = '1'; } catch { /* ignore */ }
+}
 const bridge = window.desktopBridge;
 if (bridge) setupDesktopBridge();
 
@@ -57,11 +63,7 @@ function setupDesktopBridge() {
   bar.innerHTML = `
     <button class="icon-btn sm" type="button" data-d="float" title="切换悬浮窗 (Ctrl+Alt+G)" aria-label="切换悬浮窗"></button>
     <button class="icon-btn sm" type="button" data-d="top" title="置顶开关" aria-label="置顶开关"></button>
-    <div class="opacity-pop" hidden>
-      <label for="float-opacity">窗口透明度 <span class="num" id="opacity-val">100%</span></label>
-      <input id="float-opacity" type="range" min="40" max="100" step="5" value="100" />
-    </div>
-    <button class="icon-btn sm" type="button" data-d="opacity" title="透明度" aria-label="透明度">${icon('sliders', 15)}</button>
+    <button class="icon-btn sm" type="button" data-d="settings" title="设置" aria-label="设置">${icon('sliders', 15)}</button>
     <button class="icon-btn sm" type="button" data-d="update" title="版本更新" aria-label="版本更新">${icon('download', 15)}</button>
     <button class="icon-btn sm" type="button" data-d="min" title="最小化" aria-label="最小化">${icon('minimize', 15)}</button>
     <button class="icon-btn sm" type="button" data-d="max" title="最大化" aria-label="最大化">${icon('maximize', 15)}</button>
@@ -71,7 +73,7 @@ function setupDesktopBridge() {
   if (topbarInner) topbarInner.appendChild(bar);
 
   const state = {
-    mode: 'desktop', topmost: false, opacity: 1, popOpen: false,
+    mode: 'desktop', topmost: false, opacity: 1,
     updateOpen: false, notified: false, maximized: false,
     version: '', latest: '', status: 'idle', percent: 0,
     transferred: 0, total: 0, error: '', notes: '', releaseUrl: '',
@@ -80,9 +82,6 @@ function setupDesktopBridge() {
   const topBtn = bar.querySelector('[data-d="top"]');
   const updateBtn = bar.querySelector('[data-d="update"]');
   const maxBtn = bar.querySelector('[data-d="max"]');
-  const pop = bar.querySelector('.opacity-pop');
-  const range = bar.querySelector('#float-opacity');
-  const val = bar.querySelector('#opacity-val');
   const updPop = bar.querySelector('#update-pop');
 
   const STATUS_TEXT = {
@@ -97,6 +96,12 @@ function setupDesktopBridge() {
   };
 
   function paintMaxButton() {
+    if (state.mode === 'floating') {
+      maxBtn.innerHTML = icon('expandDiag', 15);
+      maxBtn.title = '放大化';
+      maxBtn.setAttribute('aria-label', '放大化');
+      return;
+    }
     const isMax = Boolean(state.maximized);
     maxBtn.innerHTML = icon(isMax ? 'restore' : 'maximize', 15);
     const label = isMax ? '还原' : '最大化';
@@ -172,14 +177,14 @@ function setupDesktopBridge() {
 
   function paint() {
     root.dataset.mode = state.mode;
-    floatBtn.innerHTML = icon(state.mode === 'floating' ? 'panel' : 'grid', 15);
-    topBtn.innerHTML = icon('shield', 15);
+    const isFloat = state.mode === 'floating';
+    floatBtn.innerHTML = icon(isFloat ? 'panel' : 'search', 15);
+    floatBtn.title = isFloat ? '收起为悬浮搜索框' : '打开悬浮搜索框';
+    floatBtn.setAttribute('aria-label', isFloat ? '收起为悬浮搜索框' : '打开悬浮搜索框');
+    topBtn.innerHTML = icon('pin', 15);
     topBtn.classList.toggle('is-on', state.topmost);
     topBtn.title = state.topmost ? '已置顶：始终显示在其他窗口上方' : '未置顶：点击开启置顶';
-    range.value = String(Math.round(state.opacity * 100));
-    val.textContent = `${Math.round(state.opacity * 100)}%`;
-    pop.hidden = !state.popOpen || state.mode !== 'floating';
-    maxBtn.hidden = state.mode === 'floating';
+    maxBtn.hidden = false;
     paintMaxButton();
     paintUpdate();
   }
@@ -222,22 +227,22 @@ function setupDesktopBridge() {
     }
     const action = btn.dataset.d;
     if (action === 'float') {
-      await bridge.switchMode(state.mode === 'floating' ? 'desktop' : 'floating');
-      state.mode = await bridge.getMode();
-      toast(state.mode === 'floating' ? '已进入悬浮窗模式' : '已返回桌面窗口');
-      paint();
+      if (state.mode === 'floating') {
+        await bridge.collapseToSearch?.();
+        state.mode = await bridge.getMode();
+        paint();
+      } else {
+        await bridge.showFloatingSearch?.();
+      }
     } else if (action === 'top') {
       const next = await bridge.setAlwaysOnTop(!state.topmost);
       state.topmost = next;
       paint();
       toast(next ? '已固定在所有窗口最上层' : '已取消置顶');
-    } else if (action === 'opacity') {
-      state.popOpen = !state.popOpen;
-      state.updateOpen = false;
-      paint();
+    } else if (action === 'settings') {
+      location.hash = '#settings';
     } else if (action === 'update') {
       state.updateOpen = !state.updateOpen;
-      state.popOpen = false;
       paint();
       if (state.updateOpen && state.status === 'idle') {
         state.notified = false;
@@ -246,6 +251,13 @@ function setupDesktopBridge() {
     } else if (action === 'min') {
       bridge.minimize();
     } else if (action === 'max') {
+      if (state.mode === 'floating') {
+        // 大悬浮窗的「放大化」：按设置打开锁定置顶悬浮窗或正常软件页面
+        await bridge.expandFloating?.('');
+        state.mode = await bridge.getMode();
+        paint();
+        return;
+      }
       const maximized = await bridge.toggleMaximize?.();
       if (typeof maximized === 'boolean') { state.maximized = maximized; paint(); }
     } else if (action === 'close') {
@@ -258,32 +270,36 @@ function setupDesktopBridge() {
   if (topbar) {
     topbar.addEventListener('dblclick', async (e) => {
       if (state.mode !== 'desktop') return;
-      if (e.target.closest('a, button, input, textarea, select, .search-wrap, .search-panel, .desktop-controls, .update-pop, .opacity-pop')) return;
+      if (e.target.closest('a, button, input, textarea, select, .search-wrap, .search-panel, .desktop-controls, .update-pop')) return;
       const maximized = await bridge.toggleMaximize?.();
       if (typeof maximized === 'boolean') { state.maximized = maximized; paint(); }
     });
   }
 
-  range.addEventListener('input', () => {
-    const v = Number(range.value) / 100;
-    state.opacity = v;
-    val.textContent = `${range.value}%`;
-    bridge.setOpacity(v);
-  });
-
-  bridge.onModeChange((mode) => { state.mode = mode; if (mode !== 'floating') state.popOpen = false; paint(); });
+  bridge.onModeChange((mode) => { state.mode = mode; paint(); });
   bridge.onTopmostChange((v) => { state.topmost = v; paint(); });
   bridge.onOpacityChange((v) => { state.opacity = v; paint(); });
   bridge.onMaximizedChange?.((v) => { state.maximized = Boolean(v); paintMaxButton(); });
+  bridge.onNavigateHash?.((hash) => {
+    if (typeof hash === 'string' && hash.startsWith('#')) location.hash = hash;
+  });
   bridge.onUpdateState?.(applyUpdateState);
   refresh();
 }
 
-// Android 用户端：检查更新入口（仅在注入 XbgdAndroid 桥的安卓包中显示）
+// Android 用户端：悬浮窗快捷开关 + 检查更新入口（仅在注入 XbgdAndroid 桥的安卓包中显示）
 if (window.XbgdAndroid) setupAndroidUpdateButton();
 function setupAndroidUpdateButton() {
   const bar = document.querySelector('.topbar-inner');
   if (!bar) return;
+  const floatBtn = document.createElement('button');
+  floatBtn.className = 'icon-btn';
+  floatBtn.type = 'button';
+  floatBtn.id = 'android-float-btn';
+  floatBtn.title = '悬浮窗模式（可拖动、可调大小）';
+  floatBtn.setAttribute('aria-label', '悬浮窗模式');
+  floatBtn.innerHTML = icon('panel', 18);
+  floatBtn.addEventListener('click', () => window.XbgdAndroid.toggleFloating?.());
   const upd = document.createElement('button');
   upd.className = 'icon-btn';
   upd.type = 'button';
@@ -292,5 +308,106 @@ function setupAndroidUpdateButton() {
   upd.setAttribute('aria-label', '检查更新');
   upd.innerHTML = icon('download', 18);
   upd.addEventListener('click', () => window.XbgdAndroid.checkUpdate?.());
+  bar.appendChild(floatBtn);
   bar.appendChild(upd);
 }
+
+// ===== Android 底部缩减版胶囊导航（首页/图鉴/搜索/工具/设置，固定顺序：首页最左、搜索居中、设置最右） =====
+const DOCK_ITEMS = [
+  { id: 'home', icon: 'home', label: '首页', href: '#home' },
+  { id: 'wiki', icon: 'book', label: '图鉴', href: '#wiki' },
+  { id: 'search', icon: 'search', label: '搜索', href: '#search' },
+  { id: 'hub', icon: 'sliders', label: '工具', href: '#hub' },
+  { id: 'settings', icon: 'settings', label: '设置', href: '#settings' },
+];
+const DOCK_HUB_SECTIONS = ['hub', 'tools', 'shop', 'mutual', 'community', 'ranking', 'blueprints', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'guides', 'gallery', 'links', 'notices'];
+
+function dockSection() {
+  const raw = location.hash.replace(/^#/, '') || 'home';
+  if (raw.startsWith('wiki')) return 'wiki';
+  if (raw.startsWith('guide/')) return 'hub';
+  const section = raw.split('?')[0];
+  if (section === 'home') return 'home';
+  if (section === 'search') return 'search';
+  if (section === 'settings') return 'settings';
+  if (DOCK_HUB_SECTIONS.includes(section)) return 'hub';
+  return 'home';
+}
+
+function setupDock() {
+  if (root.dataset.client !== 'android') return;
+  const dock = document.getElementById('dock');
+  if (!dock) return;
+  dock.innerHTML = `<span class="dock-pill" aria-hidden="true"></span>${DOCK_ITEMS.map((it) => `
+    <button class="dock-item" type="button" data-dock="${it.id}" aria-label="${it.label}">
+      ${icon(it.icon, 20)}<span>${it.label}</span>
+    </button>`).join('')}`;
+  dock.hidden = false;
+  document.body.classList.add('has-dock');
+
+  const pill = dock.querySelector('.dock-pill');
+  const paint = (active) => {
+    dock.querySelectorAll('.dock-item').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.dock === active));
+    const btn = dock.querySelector('.dock-item.is-active');
+    if (!btn || !pill) { if (pill) pill.style.opacity = '0'; return; }
+    const dr = dock.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    pill.style.opacity = '1';
+    pill.style.transform = `translateX(${Math.round(br.left - dr.left)}px)`;
+    pill.style.width = `${Math.round(br.width)}px`;
+  };
+  paint(dockSection());
+
+  dock.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dock]');
+    if (!btn) return;
+    const item = DOCK_ITEMS.find((x) => x.id === btn.dataset.dock);
+    if (!item) return;
+    if (dockSection() === item.id && location.hash === item.href) {
+      document.getElementById('main')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    location.hash = item.href;
+  });
+
+  let raf = 0;
+  const refresh = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => { raf = 0; paint(dockSection()); });
+  };
+  window.addEventListener('hashchange', refresh);
+  window.addEventListener('resize', refresh);
+  try { new ResizeObserver(refresh).observe(dock); } catch { /* ignore */ }
+  requestAnimationFrame(() => paint(dockSection()));
+}
+
+// ===== Android 边缘滑动返回：左缘右滑返回上一页，带进度光条反馈 =====
+if (root.dataset.client === 'android') {
+  let sx = 0, sy = 0, tracking = false, veil = null;
+  const ensureVeil = () => {
+    if (!veil) { veil = document.createElement('div'); veil.className = 'back-veil'; document.body.appendChild(veil); }
+    return veil;
+  };
+  document.addEventListener('touchstart', (e) => {
+    const t0 = e.touches[0];
+    const blocked = e.target.closest?.('.code-deck-mask, .dock, input, textarea, select, .deck-stage');
+    tracking = !blocked && t0.clientX <= 28 && window.history.length > 1;
+    sx = t0.clientX; sy = t0.clientY;
+    if (tracking) ensureVeil().classList.add('is-active');
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!tracking || !veil) return;
+    const dx = Math.max(0, e.touches[0].clientX - sx);
+    veil.style.setProperty('--back-progress', String(Math.min(dx / 160, 1)));
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!tracking) return;
+    tracking = false;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dyAbs = Math.abs(e.changedTouches[0].clientY - sy);
+    if (veil) { veil.classList.remove('is-active'); veil.style.setProperty('--back-progress', '0'); }
+    if (dx > 96 && dyAbs < 72) window.history.back();
+  }, { passive: true });
+}
+
+setupDock();

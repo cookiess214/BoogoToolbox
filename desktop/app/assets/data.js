@@ -83,6 +83,174 @@ export async function loadShopData(config, { force = false } = {}) {
   return data;
 }
 
+// ---------------- 星光小站实时数据（stale-while-revalidate） ----------------
+const LIVE_BASE = BASE;
+const LIVE_CACHE_NAME = 'xbgd-live-shop-v1';
+const LIVE_CACHE_URL = 'https://xbgd.live/cache/shop-v1.json';
+const LIVE_TTL = 5 * 60 * 1000;
+
+// PC 走本地主进程代理，Android 走 WebView 拦截代理，Web 端直连
+function liveProxyPrefix() {
+  try {
+    if (window.desktopBridge) return '/api/proxy?url=';
+    if (window.XbgdAndroid) return 'https://appassets.androidplatform.net/api/proxy?url=';
+  } catch { /* ignore */ }
+  return '';
+}
+
+async function liveText(path) {
+  const url = `${LIVE_BASE}${path}`;
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  } catch (err) {
+    const pre = liveProxyPrefix();
+    if (!pre) throw err;
+    const res2 = await fetch(pre + encodeURIComponent(url), { cache: 'no-store' });
+    if (!res2.ok) throw new Error(`HTTP ${res2.status}`);
+    return await res2.text();
+  }
+}
+
+async function liveJson(path) {
+  const text = await liveText(path);
+  const json = JSON.parse(text);
+  if (!json || json.success !== true) throw new Error('API success !== true');
+  return json.data;
+}
+
+async function liveStore() {
+  try { return window.caches ? await window.caches.open(LIVE_CACHE_NAME) : null; } catch { return null; }
+}
+
+/**
+ * 实时刷新商店数据：
+ * - 星空码全量索引（export，单请求 5000 条）+ 最新详情前几页 + 分类/热词
+ * - 与内置快照合并：快照提供全量条目元数据，实时层提供最新星空码与新增在售记录
+ * - 结果缓存到 Cache Storage；失败时回退最近缓存；再失败由调用方保持快照不变
+ */
+export async function refreshLiveShop(config, baseData, { ttl = LIVE_TTL, force = false, pages = 3 } = {}) {
+  const store = await liveStore();
+  if (!force && store) {
+    try {
+      const hit = await store.match(LIVE_CACHE_URL);
+      if (hit) {
+        const payload = await hit.json();
+        const data = normalizeShopPayload(payload, `${BASE}/trade/shop`);
+        data.live = true;
+        const age = Date.now() - new Date(data.fetchedAt || 0).getTime();
+        if (age < ttl) return data;
+        // 缓存过期：先返回旧数据，同时后台静默刷新
+        refreshLiveShop(config, baseData, { force: true, pages }).catch(() => { });
+        return data;
+      }
+    } catch { /* 缓存不可用时直接走网络 */ }
+  }
+
+  // 1) 星空码全量索引（文本行：物品名 | 星空码）
+  const exportText = await liveText('/api/shop/shop/items/export?format=json');
+  const nameToCodes = new Map();
+  const exportPairs = [];
+  for (const line of String(exportText || '').split(/\r?\n/)) {
+    const m = line.trim().match(/^(.+?)\s*\|\s*([A-Z0-9]{6,12})$/);
+    if (!m) continue;
+    const name = m[1].trim();
+    const code = m[2].trim();
+    exportPairs.push([name, code]);
+    if (!nameToCodes.has(name)) nameToCodes.set(name, []);
+    if (!nameToCodes.get(name).includes(code)) nameToCodes.get(name).push(code);
+  }
+  if (!exportPairs.length) throw new Error('实时索引为空');
+
+  // 2) 最新详情（前 N 页，每页 100 条）
+  const rawItems = [];
+  for (let p = 1; p <= pages; p += 1) {
+    const j = await liveJson(`/api/shop/shop/items?limit=100&page=${p}`);
+    const list = j?.items;
+    if (!Array.isArray(list) || !list.length) break;
+    rawItems.push(...list);
+    if (j.pagination && p * 100 >= Number(j.pagination.total || 0)) break;
+  }
+
+  // 3) 分类聚合 + 热词（失败不影响主流程）
+  const [facets, hot] = await Promise.all([
+    liveJson('/api/shop/shop/catalog/facets').catch(() => null),
+    liveJson('/api/shop/shop/items/hot?source=shop&limit=12').catch(() => null),
+  ]);
+
+  // 4) 组装：实时详情 + 快照未覆盖的星空码索引
+  const covered = new Set();
+  for (const it of baseData?.items || []) if (it.starCode) covered.add(`${it.itemName}||${it.starCode}`);
+  const liveKeys = new Set();
+  const liveItems = [];
+  for (const r of rawItems) {
+    const name = String(r.item_name || '');
+    const code = String(r.star_code || (nameToCodes.get(name) || [])[0] || '');
+    const key = `${name}||${code}`;
+    if (liveKeys.has(key)) continue;
+    liveKeys.add(key);
+    liveItems.push({
+      id: r.id,
+      itemName: name,
+      starCode: code,
+      authorName: r.author_name || '匿名',
+      itemCount: Number(r.item_count) || 0,
+      price: r.price ?? null,
+      catalogPrice: r.catalog_price ?? null,
+      category: r.catalog_category || '未分类',
+      subcategory: r.catalog_subcategory || '',
+      itemType: r.catalog_item_type || '',
+      quality: r.catalog_quality || '',
+      styles: String(r.catalog_styles || '').split('|').filter(Boolean),
+      iconUrl: r.catalog_icon_url ? `${BASE}${r.catalog_icon_url}` : '',
+      notes: r.notes || '',
+      createdAt: r.created_at || '',
+    });
+  }
+  const extraItems = [];
+  const seenExtra = new Set(liveKeys);
+  for (const [name, code] of exportPairs) {
+    const key = `${name}||${code}`;
+    if (seenExtra.has(key) || covered.has(key)) continue;
+    seenExtra.add(key);
+    extraItems.push({ itemName: name, starCode: code });
+  }
+  for (const c of hot?.copied ?? []) {
+    if (!c.itemName || !c.starCode) continue;
+    const key = `${c.itemName}||${c.starCode}`;
+    if (!seenExtra.has(key)) { seenExtra.add(key); extraItems.push({ itemName: c.itemName, starCode: c.starCode }); }
+  }
+
+  const payload = {
+    sourceName: '星光小站 · 实时',
+    source: `${BASE}/trade/shop`,
+    fetchedAt: new Date().toISOString(),
+    notice: '实时数据来自星光小站公开接口（玩家自建，非官方），仅用于查询参考。',
+    shop: {
+      items: liveItems,
+      extraItems,
+      pagination: { total: facets?.total ?? exportPairs.length },
+      facets: {
+        total: facets?.total ?? 0,
+        categories: facets?.categories ?? [],
+        subcategories: facets?.subcategories ?? [],
+        qualities: facets?.qualities ?? [],
+      },
+      hot: {
+        searched: (hot?.searched ?? []).slice(0, 10),
+        copied: (hot?.copied ?? []).slice(0, 10),
+      },
+    },
+  };
+  if (store) {
+    try { await store.put(LIVE_CACHE_URL, new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } })); } catch { /* ignore */ }
+  }
+  const data = normalizeShopPayload(payload, `${BASE}/trade/shop`);
+  data.live = true;
+  return data;
+}
+
 export function buildSearchIndex(config, shop) {
   const index = [];
   const sections = config.sections || {};
@@ -97,6 +265,7 @@ export function buildSearchIndex(config, shop) {
         subtitle: g.summary || '',
         body: String(g.body || ''),
         tags: (g.tags || []).join(' '),
+        image: safeUrl(g.imageUrl, true) || '',
         href: `#guide/${encodeURIComponent(g.id || '')}`,
         section: 'guides',
       });
@@ -126,47 +295,58 @@ export function buildSearchIndex(config, shop) {
         subtitle: im.caption || '',
         body: '',
         tags: (im.tags || []).join(' '),
+        image: safeUrl(im.url, true) || '',
         href: '#gallery',
         section: 'gallery',
       });
     }
   }
   if (sectionVisible('shop') && shop) {
+    // 按物品类型聚合：同名物品只保留一条搜索结果，取出最新星空码展示，其余星空码进入检索匹配词
+    const byItem = new Map();
+    const addItem = (name, code, author, meta = {}) => {
+      const key = String(name || '').trim();
+      if (!key) return;
+      let rec = byItem.get(key);
+      if (!rec) {
+        rec = { name: key, codes: new Set(), best: null, icon: '', body: new Set() };
+        byItem.set(key, rec);
+      }
+      if (meta.iconUrl && !rec.icon) rec.icon = meta.iconUrl;
+      if (meta.body) rec.body.add(meta.body);
+      const c = String(code || '').trim();
+      if (c) {
+        rec.codes.add(c);
+        const cand = { code: c, author: author || '匿名', at: meta.createdAt ? String(meta.createdAt) : '' };
+        if (!rec.best) rec.best = cand;
+        else if (cand.at && (!rec.best.at || cand.at > rec.best.at)) rec.best = cand;
+      }
+    };
     for (const it of shop.items || []) {
-      index.push({
-        kind: 'item',
-        label: '格连商店',
-        title: it.itemName || '',
-        subtitle: `${it.authorName || '匿名'} · ${it.starCode || '暂无星空码'}`,
-        body: `${it.category} ${it.subcategory} ${it.itemType} ${it.quality} ${(it.styles || []).join(' ')}`,
-        tags: it.starCode || '',
-        href: `#shop?q=${encodeURIComponent(it.itemName || '')}`,
-        section: 'shop',
+      addItem(it.itemName, it.starCode, it.authorName, {
+        iconUrl: it.iconUrl,
+        createdAt: it.createdAt,
+        body: `${it.category || ''} ${it.subcategory || ''} ${it.itemType || ''} ${it.quality || ''} ${(it.styles || []).join(' ')}`,
       });
     }
     for (const e of shop.extraItems || []) {
-      if (!e.itemName) continue;
-      index.push({
-        kind: 'item',
-        label: '星空码索引',
-        title: e.itemName,
-        subtitle: `星空码 ${e.starCode || '暂无'}`,
-        body: '',
-        tags: e.starCode || '',
-        href: `#shop?q=${encodeURIComponent(e.itemName)}`,
-        section: 'shop',
-      });
+      if (e.itemName) addItem(e.itemName, e.starCode, '', {});
     }
     for (const c of shop.hot?.copied || []) {
-      if (!c.itemName || !c.starCode) continue;
+      if (c.itemName) addItem(c.itemName, c.starCode, '', {});
+    }
+    for (const rec of byItem.values()) {
+      const best = rec.best || { code: '', author: '匿名' };
+      const allCodes = [...rec.codes].join(' ');
       index.push({
         kind: 'item',
-        label: '热门星空码',
-        title: c.itemName,
-        subtitle: `星空码 ${c.starCode}`,
-        body: '',
-        tags: c.starCode,
-        href: `#shop?q=${encodeURIComponent(c.starCode)}`,
+        label: '格连商店',
+        title: rec.name,
+        subtitle: `${best.author || '匿名'} · ${best.code || '暂无星空码'}`,
+        body: `${[...rec.body].join(' ')} ${allCodes}`.trim(),
+        tags: allCodes,
+        image: rec.icon || '',
+        href: `#shop?q=${encodeURIComponent(rec.name)}`,
         section: 'shop',
       });
     }

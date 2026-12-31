@@ -2,28 +2,72 @@
   "schemaVersion": 1,
   "updatedAt": "2026-12-30T12:00:00.000Z",
   "brand": {
-    "name": "星布谷地攻略工具箱",
-    "subtitle": "种星人的查询手册",
+    "name": "布谷工具箱",
+    "subtitle": "BoogoToolbox · 种星人的查询手册",
     "footer": "玩家自制工具 · 商店数据来自「星光小站」公开快照 · 非游戏官方"
   },
   "theme": "light",
   "nav": [
-    { "id": "home", "label": "首页", "icon": "home", "visible": true },
-    { "id": "shop", "label": "格连商店", "icon": "store", "visible": true },
-    { "id": "wiki", "label": "BWiki 图鉴", "icon": "globe", "visible": true },
-    { "id": "guides", "label": "攻略库", "icon": "book", "visible": true },
-    { "id": "gallery", "label": "图片图集", "icon": "image", "visible": true },
-    { "id": "links", "label": "外部站点", "icon": "link", "visible": true },
-    { "id": "notices", "label": "站点公告", "icon": "bell", "visible": true }
+    {
+      "id": "home",
+      "label": "首页",
+      "icon": "home",
+      "visible": true
+    },
+    {
+      "id": "shop",
+      "label": "格连商店",
+      "icon": "store",
+      "visible": true
+    },
+    {
+      "id": "wiki",
+      "label": "布谷图鉴",
+      "icon": "globe",
+      "visible": true
+    },
+    {
+      "id": "guides",
+      "label": "攻略库",
+      "icon": "book",
+      "visible": true
+    },
+    {
+      "id": "gallery",
+      "label": "图片图集",
+      "icon": "image",
+      "visible": true
+    },
+    {
+      "id": "links",
+      "label": "外部站点",
+      "icon": "link",
+      "visible": true
+    },
+    {
+      "id": "notices",
+      "label": "站点公告",
+      "icon": "bell",
+      "visible": true
+    }
   ],
   "home": {
     "title": "把常用攻略，收在一处",
     "description": "按关键词查找格连商店条目、玩法说明与配图。内容更新后即时同步到本界面。",
     "notice": "格连商店为公开数据快照，每 6 小时自动刷新；实时条目请前往星光小站核对。",
     "highlights": [
-      { "label": "在架条目", "value": "auto:shopItems" },
-      { "label": "攻略条目", "value": "auto:guides" },
-      { "label": "收录站点", "value": "auto:links" }
+      {
+        "label": "在架条目",
+        "value": "auto:shopItems"
+      },
+      {
+        "label": "攻略条目",
+        "value": "auto:guides"
+      },
+      {
+        "label": "收录站点",
+        "value": "auto:links"
+      }
     ]
   },
   "sections": {
@@ -81,7 +125,12 @@
       "category": "交易",
       "summary": "一位好友一组，写清 UID 与商品名；每天 06:00 清空重来。",
       "body": "格连商店收集玩家当天在码头商店看到的商品。看到好东西记下来，别人按店主 UID 去找即可。\n\n## 查询方式\n- 在本页输入物品名、分类或星空码，可直接过滤快照条目\n- 点星空码右侧的复制按钮，方便在游戏或聊天中粘贴\n- 需要当天最新内容时，点击页面右上角前往星光小站查看\n\n## 发布方式\n- 一位好友一组，UID 填商店主人\n- 物品名可以逐个填写，也可以把一整列直接粘进第一个输入框，系统会自动拆成多行\n- 截图识别只读取商品名，价格与数量需要自己核对\n\n## 清空时间\n每日 06:00 清空重来，前一天的记录不会保留。",
-      "tags": ["格连商店", "星空码", "UID", "交易"],
+      "tags": [
+        "格连商店",
+        "星空码",
+        "UID",
+        "交易"
+      ],
       "imageId": "img-shop",
       "imageUrl": "./assets/img/shop.svg",
       "imageCaption": "商店条目示意：物品名、星空码与店主信息",
@@ -94,7 +143,12 @@
       "category": "交易",
       "summary": "菜价每天 12:00 与 20:00 重新收集，看到的是当天各 UID 的报价。",
       "body": "菜价频道汇总各好友当天收购农作物的价格，按 UID 区分报价来源。\n\n## 刷新节奏\n- 每天 12:00 与 20:00 重新收集\n- 每次清空后重新填报，因此列表里只保留当天有效的价格\n- 作物由站点统一指定，每位 UID 可以只填其中一部分\n\n## 使用建议\n先按作物筛选，再对比不同 UID 的报价；点 UID 即可复制，避免手动抄写出错。",
-      "tags": ["菜价", "刷新", "作物", "UID"],
+      "tags": [
+        "菜价",
+        "刷新",
+        "作物",
+        "UID"
+      ],
       "imageId": "img-price",
       "imageUrl": "./assets/img/price.svg",
       "imageCaption": "菜价筛选示意：按作物与 UID 对比",
@@ -107,7 +161,12 @@
       "category": "基础",
       "summary": "分清店主 UID 与物品星空码，减少找错店、抄错码的情况。",
       "body": "在交易类页面里常见两类标识，用途不同，复制前先确认要找的是哪一种。\n\n## 店主 UID\n填写在「商店主人」一栏，用来定位是哪位好友的商店。分享商品汇总时，一位好友对应一组 UID。\n\n## 星空码\n与具体物品或分享图绑定的短码，例如页面热词榜中的复制记录。发布页的图片识别会把分享图里的星空码一并识别并填入表单，识别结果可以逐条核对与替换。\n\n## 注意事项\n- 不要填写游戏账号密码或任何账号凭证\n- 昵称与星空码仅用于《星布谷地》相关正常交流",
-      "tags": ["星空码", "UID", "基础", "识别"],
+      "tags": [
+        "星空码",
+        "UID",
+        "基础",
+        "识别"
+      ],
       "imageId": "",
       "imageUrl": "",
       "imageCaption": "",
@@ -120,7 +179,12 @@
       "category": "图鉴",
       "summary": "按鱼类、海岸生物与昆虫分类，查看最大尺寸与总捕获次数。",
       "body": "排行榜按物种类别组织，包含鱼类、海岸生物与昆虫三类，记录玩家提交的最大尺寸与累计捕获量。\n\n## 快照里的分类概览\n- 鱼类：526 种，最大尺寸 216\n- 海岸生物：265 种，最大尺寸 182.06\n- 昆虫：255 种，最大尺寸 25\n\n## 查看完整榜单\n进入星光小站的巨物排行榜可按类别、具体生物继续检索，并查看最新捕获记录。",
-      "tags": ["排行榜", "鱼类", "昆虫", "图鉴"],
+      "tags": [
+        "排行榜",
+        "鱼类",
+        "昆虫",
+        "图鉴"
+      ],
       "imageId": "img-ranking",
       "imageUrl": "./assets/img/ranking.svg",
       "imageCaption": "分类概览示意：最大尺寸与捕获次数",
@@ -133,7 +197,11 @@
       "category": "基础",
       "summary": "玩家之间自愿交易，站方不经手、不担保；公开数据仅限游戏相关交流。",
       "body": "整理自星光小站公开公告，发布与查询前请先了解边界。\n\n## 交易提醒\n- 交易属玩家之间的自愿行为，站方不经手、不担保，贵重物品请先核实对方身份\n- 请勿发布广告、外挂、代练、账号买卖等信息\n\n## 数据使用\n- 公开内容可用于查询、比对、分享与个人工具开发，批量获取需控制频率\n- 含昵称、星空码的内容仅限《星布谷地》相关正常交流\n- 不得用于现金交易、账号买卖、代练代充，或其它违反游戏公约的行为\n\n## 站点定位\n星光小站是玩家自愿发布数据的第三方信息聚合站，不代表游戏官方。",
-      "tags": ["公告", "交易规范", "数据使用"],
+      "tags": [
+        "公告",
+        "交易规范",
+        "数据使用"
+      ],
       "imageId": "",
       "imageUrl": "",
       "imageCaption": "",
@@ -148,7 +216,10 @@
       "url": "./assets/img/shop.svg",
       "caption": "物品名、星空码与店主信息在同一组中展示",
       "sectionId": "shop",
-      "tags": ["格连商店", "示意"],
+      "tags": [
+        "格连商店",
+        "示意"
+      ],
       "order": 1
     },
     {
@@ -157,7 +228,10 @@
       "url": "./assets/img/price.svg",
       "caption": "按作物与 UID 对比当天报价",
       "sectionId": "guides",
-      "tags": ["菜价", "示意"],
+      "tags": [
+        "菜价",
+        "示意"
+      ],
       "order": 2
     },
     {
@@ -166,7 +240,10 @@
       "url": "./assets/img/ranking.svg",
       "caption": "鱼类、海岸生物与昆虫三类数据对比",
       "sectionId": "guides",
-      "tags": ["排行榜", "示意"],
+      "tags": [
+        "排行榜",
+        "示意"
+      ],
       "order": 3
     }
   ],

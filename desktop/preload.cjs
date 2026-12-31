@@ -22,6 +22,14 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   onTopmostChange: (cb) => listen('topmost-changed', cb),
   onOpacityChange: (cb) => listen('opacity-changed', cb),
   onMaximizedChange: (cb) => listen('maximized-changed', cb),
+  onNavigateHash: (cb) => listen('navigate-hash', cb),
+  getExpandPrefer: () => ipcRenderer.invoke('window:get-expand-prefer'),
+  setExpandPrefer: (value) => ipcRenderer.invoke('window:set-expand-prefer', value),
+  getFloatingShortcut: () => ipcRenderer.invoke('window:get-floating-shortcut'),
+  setFloatingShortcut: (accel) => ipcRenderer.invoke('window:set-floating-shortcut', accel),
+  showFloatingSearch: () => ipcRenderer.invoke('window:show-search'),
+  expandFloating: (hash) => ipcRenderer.invoke('window:expand-floating', hash || ''),
+  collapseToSearch: () => ipcRenderer.invoke('window:collapse-search'),
   getAppVersion: () => ipcRenderer.invoke('app:get-version'),
   getUpdateState: () => ipcRenderer.invoke('update:get-state'),
   getUpdatePrefs: () => ipcRenderer.invoke('update:get-prefs'),
@@ -31,4 +39,19 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   installUpdate: () => ipcRenderer.invoke('update:install'),
   onUpdateState: (cb) => listen('update:state', cb),
 
+});
+
+// 电脑端悬浮搜索框桥接（?floatsearch=1 页面使用，与安卓 XbgdSearch 接口保持一致）
+contextBridge.exposeInMainWorld('XbgdSearch', {
+  getHeight: () => ipcRenderer.invoke('search:get-height'),
+  setHeight: (height) => ipcRenderer.invoke('search:set-height', height),
+  dragBy: (dx, dy) => ipcRenderer.invoke('search:drag-by', dx, dy),
+  searchExpand: (query) => ipcRenderer.invoke('search:expand', { query: query || '' }),
+  expand: () => ipcRenderer.invoke('search:expand', { query: '' }),
+  collapse: () => ipcRenderer.invoke('search:collapse'),
+  close: () => ipcRenderer.invoke('search:close'),
+  openResult: (href) => ipcRenderer.invoke('search:open-result', href),
+  openUrl: (url) => ipcRenderer.invoke('search:open-url', url),
+  getResultsTier: () => 4,
+  getSearchOpacity: () => 100,
 });

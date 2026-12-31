@@ -31,7 +31,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { version: ROOT_VERSION } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const DESKTOP_PKG = JSON.parse(readFileSync(join(ROOT, 'desktop', 'package.json'), 'utf8'));
-const PRODUCT_NAME = DESKTOP_PKG.build?.productName || DESKTOP_PKG.productName || '星布谷地工具箱';
+const PRODUCT_NAME = DESKTOP_PKG.build?.productName || DESKTOP_PKG.productName || '布谷工具箱';
+const EXECUTABLE_NAME = DESKTOP_PKG.build?.executableName || PRODUCT_NAME;
 
 const args = process.argv.slice(2);
 function flag(name) { return args.includes(name); }
@@ -154,7 +155,7 @@ function runSmoke(exePath, expectedVersion) {
   assert(report.ok === true, `冒烟自检报告失败：${JSON.stringify(report).slice(0, 400)}`);
   assert(report.appVersion === expectedVersion, `程序版本不匹配：${report.appVersion} != ${expectedVersion}`);
   assert(report.hasBridge === true, '桌面桥未注入');
-  for (const nav of ['首页', '格连商店', 'BWiki 图鉴']) {
+  for (const nav of ['首页', '星谷交易', '布谷图鉴']) {
     assert(Array.isArray(report.navs) && report.navs.includes(nav), `导航缺少「${nav}」`);
   }
   assert(report.wikiPortal === true, 'BWiki 只读 Wiki 门户未渲染');
@@ -162,7 +163,7 @@ function runSmoke(exePath, expectedVersion) {
 }
 
 function findInstalledExe(installDir) {
-  const direct = join(installDir, `${PRODUCT_NAME}.exe`);
+  const direct = join(installDir, `${EXECUTABLE_NAME}.exe`);
   if (existsSync(direct)) return direct;
   const stack = [[installDir, 0]];
   while (stack.length) {
@@ -216,7 +217,7 @@ async function verifyRemote() {
   const version = TAG.replace(/^v/, '');
   const release = await ghApi(`/repos/${REPO}/releases/tags/${encodeURIComponent(TAG)}`);
   const assets = release.assets || [];
-  const exeName = `xbgd-toolbox-setup-${version}.exe`;
+  const exeName = `boogo-toolbox-setup-${version}.exe`;
   const exeAsset = assets.find((a) => a.name === exeName);
   const ymlAsset = assets.find((a) => a.name === 'latest.yml');
   const blockmapAsset = assets.find((a) => a.name === `${exeName}.blockmap`);
@@ -269,7 +270,7 @@ async function verifyDist() {
   assert(!TAG, '同时指定了 --dist 与 --tag');
   assert(ROOT_VERSION === DESKTOP_PKG.version, `根 package.json (${ROOT_VERSION}) 与 desktop/package.json (${DESKTOP_PKG.version}) 版本不一致`);
   const version = ROOT_VERSION;
-  const exeName = `xbgd-toolbox-setup-${version}.exe`;
+  const exeName = `boogo-toolbox-setup-${version}.exe`;
   const ymlPath = join(DIST, 'latest.yml');
   let latest = null;
 
@@ -292,7 +293,7 @@ async function verifyDist() {
   check('app.asar 运行时依赖打包检查', () => checkAsar(asarPath));
 
   if (WANT_SMOKE) {
-    const exePath = join(DIST, 'win-unpacked', `${PRODUCT_NAME}.exe`);
+    const exePath = join(DIST, 'win-unpacked', `${EXECUTABLE_NAME}.exe`);
     check('打包程序启动冒烟（window 加载 / 桌面桥 / 导航 / BWiki / 版本号）', () => runSmoke(exePath, version));
   }
   if (WANT_INSTALL_SMOKE) {

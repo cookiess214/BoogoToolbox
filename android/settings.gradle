@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = 'xbgd-toolbox-android'
+rootProject.name = 'boogo-toolbox-android'
 include ':app'

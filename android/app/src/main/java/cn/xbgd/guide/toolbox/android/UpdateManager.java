@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 public final class UpdateManager {
 
     private static final String LATEST_API = "https://api.github.com/repos/cookiess214/xbgd-toolbox/releases/latest";
-    private static final String APK_PREFIX = "xbgd-toolbox-android-v";
+    private static final String APK_PREFIX = "boogo-toolbox-android-v";
 
     private UpdateManager() {
     }
@@ -51,7 +51,7 @@ public final class UpdateManager {
                 }
                 JSONObject release = new JSONObject(sb.toString());
                 String tag = release.optString("tag_name", "");
-                String notes = release.optString("body", "");
+                String notes = cleanNotes(release.optString("body", ""));
                 String releaseUrl = release.optString("html_url", "");
                 String apkUrl = "";
                 JSONArray assets = release.optJSONArray("assets");
@@ -85,6 +85,24 @@ public final class UpdateManager {
                 }
             }
         });
+    }
+
+    // 更新说明清洗：去掉 HTML 标签 / Markdown 标记与异常控制字符，避免弹窗中出现乱码与错乱符号
+    private static String cleanNotes(String body) {
+        if (body == null) return "";
+        String t = body.replace("\r\n", "\n").replace("\r", "\n");
+        t = t.replaceAll("(?is)<a[^>]*>(.*?)</a>", "$1");
+        t = t.replaceAll("(?is)<(strong|b|em|i|code|h[1-6])[^>]*>(.*?)</\\1>", "$2");
+        t = t.replaceAll("(?i)<br\\s*/?>", "\n").replaceAll("(?i)</(p|li|div|h[1-6])>", "\n").replaceAll("(?i)<li[^>]*>", "· ");
+        t = t.replaceAll("<[^>]+>", "");
+        t = t.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'").replace("&nbsp;", " ")
+                .replace("&mdash;", "—").replace("&ndash;", "–").replace("&hellip;", "…").replace("&middot;", "·")
+                .replace("&ldquo;", "“").replace("&rdquo;", "”");
+        t = t.replaceAll("(?m)^#{1,6}\\s+", "").replace("**", "").replace("`", "");
+        t = t.replaceAll("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uFEFF]", "");
+        t = t.replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n");
+        return t.trim();
     }
 
     private static int compareVersion(String a, String b) {
@@ -139,7 +157,7 @@ public final class UpdateManager {
         DownloadManager dm = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
         if (dm == null) return;
         DownloadManager.Request req = new DownloadManager.Request(Uri.parse(apkUrl));
-        req.setTitle("星布谷地工具箱 " + tag);
+        req.setTitle("布谷工具箱 " + tag);
         req.setDescription("正在下载 Android 安装包…");
         req.setMimeType("application/vnd.android.package-archive");
         req.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI | DownloadManager.Request.NETWORK_MOBILE);

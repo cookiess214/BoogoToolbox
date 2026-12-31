@@ -20,6 +20,8 @@ const PATHS = {
   check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
   arrowRight: '<path d="M4.5 12h15M13.5 6l6 6-6 6"/>',
   chevronRight: '<path d="m9 5 7 7-7 7"/>',
+  chevDown: '<path d="m6 9 6 6 6-6"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   minimize: '<path d="M5 15.5h14"/>',
   eye: '<path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.5"/>',
@@ -30,6 +32,10 @@ const PATHS = {
   tag: '<path d="M4 4h7l9 9-7 7-9-9V4Z"/><circle cx="8" cy="8" r="1.2"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.5l3.5 2"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
+  zap: '<path d="M13 3 5.5 13.5H11l-1 7.5 8-11H12l1-7.5Z"/>',
+  palette: '<circle cx="12" cy="12" r="8.5"/><circle cx="8.8" cy="10" r="1"/><circle cx="12" cy="7.8" r="1"/><circle cx="15.2" cy="10" r="1"/><path d="M12 20.5c-1.8 0-2.7-1.2-2.1-2.3.5-1-.2-2.2-1.8-2.2H7A3.5 3.5 0 0 1 3.5 12"/>',
+  accessibility: '<circle cx="12" cy="5.5" r="1.8"/><path d="M4.5 9.5c2.5.8 5 1.2 7.5 1.2s5-.4 7.5-1.2M12 10.7V14m0 0-3 6.5m3-6.5 3 6.5"/>',
+  'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
   shield: '<path d="M12 3 5 5.8v5.4c0 4.5 3 7.6 7 9.8 4-2.2 7-5.3 7-9.8V5.8Z"/><path d="m9 12 2 2 4-4"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
@@ -49,6 +55,9 @@ const PATHS = {
   browser: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 8.5h18"/><circle cx="6.3" cy="6.5" r="0.4"/><circle cx="8.6" cy="6.5" r="0.4"/>',
   maximize: '<rect x="5" y="5" width="14" height="14" rx="1.8"/>',
   restore: '<rect x="4.5" y="8.5" width="11" height="11" rx="1.6"/><path d="M8.5 8.5V6.2A1.7 1.7 0 0 1 10.2 4.5h7.1A1.7 1.7 0 0 1 19 6.2v7.1a1.7 1.7 0 0 1-1.7 1.7h-2.3"/>',
+  expandDiag: '<path d="M14 4.5h5.5V10M19.5 4.5 13 11M10 19.5H4.5V14M4.5 19.5 11 13"/>',
+  collapseDiag: '<path d="M4.5 4.5 10 10M10 10H5M10 10V5M19.5 19.5 14 14M14 14h5M14 14v5"/>',
+  pin: '<path d="M12 17.5V21.5"/><path d="M7.8 3.5h8.4l-1.2 5 2.7 2.6v1.7H6.3v-1.7L9 8.5Z"/>',
 };
 
 export function icon(name, size = 18, cls = '') {

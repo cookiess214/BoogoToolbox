@@ -12,7 +12,7 @@ const FROM_ARG = process.argv.indexOf('--from');
 const WEB_SRC = FROM_ARG >= 0 ? resolve(ROOT, process.argv[FROM_ARG + 1] || '') : join(ROOT, 'desktop', 'app');
 const ANDROID_DIR = join(ROOT, 'android');
 const ASSETS_WEB = join(ANDROID_DIR, 'app', 'src', 'main', 'assets', 'web');
-const APK_NAME = `xbgd-toolbox-android-v${VERSION}.apk`;
+const APK_NAME = `boogo-toolbox-android-v${VERSION}.apk`;
 const APK_OUT = join(ANDROID_DIR, 'app', 'build', 'outputs', 'apk', 'release', APK_NAME);
 
 const SDK = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(WORKSPACE, 'build-tools', 'android-sdk');
@@ -27,10 +27,12 @@ if (existsSync(join(WEB_SRC, NON_USER_ENTRY)) || existsSync(join(WEB_SRC, 'asset
 if (!existsSync(GRADLE)) throw new Error(`未找到 Gradle：${GRADLE}`);
 if (!existsSync(SDK)) throw new Error(`未找到 Android SDK：${SDK}`);
 
-// 同步 user 构建产物（仅 index.html / assets / data）
+// 同步 user 构建产物（仅 index.html / assets / data），并把客户端标识改为 android
 rmSync(ASSETS_WEB, { recursive: true, force: true });
 mkdirSync(ASSETS_WEB, { recursive: true });
-cpSync(join(WEB_SRC, 'index.html'), join(ASSETS_WEB, 'index.html'));
+const androidIndex = readFileSync(join(WEB_SRC, 'index.html'), 'utf8')
+  .replace(/\s*data-client="[^"]*"/, ' data-client="android"');
+writeFileSync(join(ASSETS_WEB, 'index.html'), androidIndex, 'utf8');
 for (const dir of ['assets', 'data']) {
   const src = join(WEB_SRC, dir);
   if (existsSync(src)) cpSync(src, join(ASSETS_WEB, dir), { recursive: true });

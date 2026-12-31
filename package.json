@@ -1,8 +1,8 @@
 {
-  "name": "xbgd-guide-toolbox",
-  "version": "1.4.4",
+  "name": "boogo-toolbox",
+  "version": "2.0.0",
   "private": true,
-  "description": "星布谷地工具箱：电脑端攻略查询、格连商店星空码、BWiki 图鉴、置顶悬浮窗与自动更新",
+  "description": "布谷工具箱（BoogoToolbox）：电脑端与安卓端，星谷交易/社区、布谷图鉴、蓝图与地图、自动更新",
   "scripts": {
     "package": "node scripts/package.mjs",
     "desktop": "node scripts/package.mjs && npm --prefix desktop start",
