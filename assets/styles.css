@@ -580,11 +580,12 @@ img { max-width: 100%; display: block; }
 [data-mode="floating"] .fab-filter { right: 10px; bottom: 8px; height: 32px; padding: 0 10px; font-size: 12px; }
 [data-mode="floating"] .filter-pop { right: 10px; bottom: 46px; width: 248px; padding: 12px; }
 
-/* 展开全部：星空码窗口拉长显示全部内容（物品类型列表保持不变） */
+/* 展开全部：星空码窗口拉长显示全部内容（物品类型列表保持固定高度，内部滚动） */
 .shop-browser.is-expanded,
 [data-mode="floating"] .shop-browser.is-expanded {
   height: auto;
-  grid-template-rows: minmax(220px, 55%) auto;
+  /* 上行用 vh（确定值）而非百分比：容器高度变 auto 后百分比会失去基准导致类型列表被撑开 */
+  grid-template-rows: minmax(220px, 40vh) auto;
 }
 .shop-browser.is-expanded .code-window,
 .shop-browser.is-expanded .code-grid { overflow: visible; }

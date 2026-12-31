@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " XbgdAndroid/1.4.3");
+        settings.setUserAgentString(settings.getUserAgentString() + " XbgdAndroid/1.4.4");
         webView.addJavascriptInterface(new AndroidBridge(), "XbgdAndroid");
 
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
