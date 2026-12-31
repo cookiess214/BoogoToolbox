@@ -1,6 +1,6 @@
 {
   "name": "xbgd-guide-toolbox",
-  "version": "1.4.1",
+  "version": "1.4.3",
   "private": true,
   "description": "星布谷地工具箱：电脑端攻略查询、格连商店星空码、BWiki 图鉴、置顶悬浮窗与自动更新",
   "scripts": {

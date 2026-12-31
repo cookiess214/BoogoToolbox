@@ -278,3 +278,19 @@ function setupDesktopBridge() {
   bridge.onUpdateState?.(applyUpdateState);
   refresh();
 }
+
+// Android 用户端：检查更新入口（仅在注入 XbgdAndroid 桥的安卓包中显示）
+if (window.XbgdAndroid) setupAndroidUpdateButton();
+function setupAndroidUpdateButton() {
+  const bar = document.querySelector('.topbar-inner');
+  if (!bar) return;
+  const upd = document.createElement('button');
+  upd.className = 'icon-btn';
+  upd.type = 'button';
+  upd.id = 'android-update-btn';
+  upd.title = '检查更新';
+  upd.setAttribute('aria-label', '检查更新');
+  upd.innerHTML = icon('download', 18);
+  upd.addEventListener('click', () => window.XbgdAndroid.checkUpdate?.());
+  bar.appendChild(upd);
+}

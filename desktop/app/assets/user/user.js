@@ -256,6 +256,8 @@ function paintShopBrowser() {
     ? `<button class="btn btn-sm" type="button" data-more-groups>加载更多类型（剩余 <span class="num">${groups.length - shownGroups.length}</span>）</button>` : '';
   const win = document.getElementById('code-window');
   if (win) win.innerHTML = codeWindowHtml(g, isCode);
+  const browser = win?.closest('.shop-browser');
+  if (browser) browser.classList.toggle('is-expanded', state.expandedCodes);
   return g;
 }
 
@@ -285,7 +287,7 @@ function renderShop() {
       <div class="chips">${categories.map((c) => `<button class="chip ${state.category === c ? 'is-active' : ''}" type="button" data-shop-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       <div class="search-box" style="width:240px;height:34px">${icon('filter', 15)}<input id="shop-filter" type="search" value="${esc(state.itemQuery)}" placeholder="筛选物品 / 星空码" aria-label="筛选商店条目" style="font-size:12px"></div>
     </div>
-    <div class="shop-browser">
+    <div class="shop-browser${state.expandedCodes ? ' is-expanded' : ''}">
       <div class="shop-types">
         <div class="shop-bar"><span class="shop-bar-title">物品类型</span><span class="shop-bar-meta num" id="shop-bar-meta">${groups.length} 种 · 点击切换下方星空码</span></div>
         <div class="type-list" id="type-list">${shownGroups.map(typeRowHtml).join('') || '<div class="search-empty">没有匹配的物品类型</div>'}</div>
@@ -389,6 +391,8 @@ function renderNotices() {
 
 function render() {
   if (!state.config) return;
+  const sectionChanged = state.prevSection !== state.section;
+  state.prevSection = state.section;
   renderBrand();
   renderNav();
   const navs = visibleNav(state.config);
@@ -404,6 +408,12 @@ function render() {
     default: html = renderHome();
   }
   $('#main').innerHTML = html;
+  if (sectionChanged) {
+    const main = $('#main');
+    main.classList.remove('page-in');
+    void main.offsetWidth;
+    main.classList.add('page-in');
+  }
   $('#footer').innerHTML += '';
   if (state.section === 'wiki') mountWiki(document.getElementById('wiki-root'), state.wiki);
 }
@@ -537,6 +547,8 @@ async function init() {
       const { groups, isCode } = buildGroups();
       const win = document.getElementById('code-window');
       if (win) win.innerHTML = codeWindowHtml(selectedGroup(groups), isCode);
+      const browser = win?.closest('.shop-browser');
+      if (browser) browser.classList.toggle('is-expanded', state.expandedCodes);
       const popBtn = document.querySelector('#filter-pop [data-expand-codes]');
       if (popBtn) popBtn.innerHTML = `${icon('grid', 14)}${state.expandedCodes ? '收起当前物品全部星空码' : '展开当前物品全部星空码'}`;
       return;

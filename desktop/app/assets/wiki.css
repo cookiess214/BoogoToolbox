@@ -38,7 +38,7 @@
   height: 34px; padding: 0 12px 0 9px; border-radius: 999px;
   border: 1px solid rgba(255, 226, 178, 0.38); background: rgba(255, 246, 228, 0.13); color: #fff3df;
   font-size: 12.5px; font-weight: 600; line-height: 1; cursor: pointer;
-  transition: background .15s ease, transform .15s ease;
+  transition: background var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
 }
 .wk-back:hover { background: rgba(255, 246, 228, 0.24); }
 .wk-back:active { transform: translateX(-1px); }
@@ -394,7 +394,7 @@ body.wk-lightbox-open { overflow: hidden; }
 .wk-codex-chip.is-on { background: rgba(216, 163, 92, 0.16); border-color: #c99a54; color: #6f431f; font-weight: 600; }
 .wk-codex-chip.wk-codex-more { border-style: dashed; color: #8a5a2c; font-weight: 600; }
 .wk-codex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.wk-codex-card { display: flex; flex-direction: column; background: var(--wk-cream); border: 1px solid var(--wk-line); border-radius: 14px; overflow: hidden; transition: transform .12s ease, box-shadow .12s ease; }
+.wk-codex-card { display: flex; flex-direction: column; background: var(--wk-cream); border: 1px solid var(--wk-line); border-radius: 14px; overflow: hidden; transition: transform var(--motion-base) var(--ease-out), box-shadow var(--motion-base) var(--ease-out); }
 .wk-codex-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(101, 64, 25, 0.12); border-color: #cfae7c; }
 .wk-codex-thumb { aspect-ratio: 1; background: linear-gradient(180deg, #fdf7ec, #f6ead4); display: flex; align-items: center; justify-content: center; }
 .wk-codex-thumb img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }

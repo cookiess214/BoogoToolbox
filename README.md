@@ -23,38 +23,38 @@
 
 ## 二、当前版本资源说明
 
-### 2.1 版本 v1.4.1
+### 2.1 版本 v1.4.3
 
 每次更新都会递增版本号并发布新的 GitHub Release 版本包。
 
 | 资源 | 内容 |
 | --- | --- |
-| 版本号 | `1.4.1` |
-| 发布标签 | `v1.4.1` |
-| 安装包 | `xbgd-toolbox-setup-1.4.1.exe` |
+| 版本号 | `1.4.3` |
+| 发布标签 | `v1.4.3` |
+| 安装包 | `xbgd-toolbox-setup-1.4.3.exe` |
 | 更新元数据 | `latest.yml`（版本号、安装包文件名、SHA-512、文件大小、发布时间） |
-| 安装包大小 | 122,048,139 字节（约 116.39 MiB） |
-| 安装包 SHA-512 | `YGwKgmXJbgqqJBaBzSd9OKEa/N6owg7kRLDIzQXaFQd5arfDonm6gGuVFsnG8q8idcAzaiGX2aMk1YAROCgCBQ==` |
-| 差量更新索引 | `xbgd-toolbox-setup-1.4.1.exe.blockmap`（129,246 字节） |
-| 安卓安装包 | `xbgd-toolbox-android-v1.4.1.apk`（2,018,003 字节，约 1.92 MiB；SHA-256：`bbd95e5fc13b5009404b4da98c65f525a12478ddf617050c82f8922a44c2f399`） |
+| 安装包大小 | 122,048,971 字节（约 116.39 MiB） |
+| 安装包 SHA-512 | `nbZxUuGFyDKjQ8c/EIb53mJJIj5Iw+Ai6BDl0cy6MjFymWeEbROdvl0Ku8/bdYfJX6ut9Dmdk2d0PMyeAy9AdA==` |
+| 差量更新索引 | `xbgd-toolbox-setup-1.4.3.exe.blockmap`（129,200 字节） |
+| 安卓安装包 | `xbgd-toolbox-android-v1.4.3.apk`（2,024,595 字节，约 1.93 MiB；SHA-256：`8e82b8683f2bb581ee32bc068ff1a16b845393c4153919071116373347dfbd5b`） |
 | 适用系统 | Windows 10 / 11 64 位（x64）；Android 7.0（API 24）及以上 |
 | 安装方式 | Windows：NSIS 安装程序，可选择安装目录、创建桌面与开始菜单快捷方式；无代码签名，首次运行可能弹出 SmartScreen，选择「更多信息 → 仍要运行」。Android：直接安装 APK |
-| 直接下载 | [Windows 安装包](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.4.1/xbgd-toolbox-setup-1.4.1.exe) · [Android 安装包](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.4.1/xbgd-toolbox-android-v1.4.1.apk) |
+| 直接下载 | [Windows 安装包](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.4.3/xbgd-toolbox-setup-1.4.3.exe) · [Android 安装包](https://github.com/cookiess214/xbgd-toolbox/releases/download/v1.4.3/xbgd-toolbox-android-v1.4.3.apk) |
 
 校验安装包（PowerShell）：
 
 ```powershell
-Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.4.1.exe'
+Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.4.3.exe'
 # 输出应与上表 SHA-512 一致
 ```
 
-`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.4.1.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
+`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `xbgd-toolbox-setup-1.4.3.exe`，避免更新通道编码问题）；Windows 应用显示名与快捷方式名仍为「星布谷地工具箱」。
 
 ### 2.2 版本历史
 
 | 版本 | 主要变化 |
 | --- | --- |
-| `v1.4.1`（当前） | 去除 Windows 原生边框，改用自绘窗口控制（最小化 / 最大化 / 关闭，顶部可拖动与双击最大化）；更新检测改为手动确认：先展示更新内容，点击「下载更新」后才下载，下载完成再由用户决定安装；修复夜间模式问题；将植物 / 生物 / 菜肴 / 家具 / 服饰 / 杂物等交互图鉴及友邻图鉴转为可点击筛选的只读视图，并将友邻档案 / 万象馆 / 万象收藏 / 创想卡集等图标页转为可搜索/按稀有度筛选的图标网格；新增 Android 端 APK 与电脑端同版本发布 |
+| `v1.4.3`（当前） | 去除 Windows 原生边框，改用自绘窗口控制（最小化 / 最大化 / 关闭，顶部可拖动与双击最大化）；更新检测改为手动确认：先展示更新内容，点击「下载更新」后才下载，下载完成再由用户决定安装；修复夜间模式问题；将植物 / 生物 / 菜肴 / 家具 / 服饰 / 杂物等交互图鉴及友邻图鉴转为可点击筛选的只读视图，并将友邻档案 / 万象馆 / 万象收藏 / 创想卡集等图标页转为可搜索/按稀有度筛选的图标网格；新增 Android 端 APK 与电脑端同版本发布；Android 适配状态栏安全区并新增系统悬浮窗（可拖动/缩放/调透明度，需授权显示在其他应用上层） |
 | `v1.4.0` | 参考 BWiki 原站重绘 UI：BWiki 棕金奶油主题、Wiki 返回按钮、物品图鉴卡片模板（`.xbgd-it` 等）完整样式；门户 / 搜索 / 文章 / 原站窗口统一视觉并适配移动端 |
 | `v1.3.0` | 新增只读 Wiki 页面系统：门户、搜索、文章页（目录、图片灯箱、原站内联样式保留）与「原站窗口」回退；桌面端与移动端响应式适配 |
 | `v1.2.3` | 完善发布前 / 发布后自动化验证流程并修复 CI 发布顺序：草稿上传完成后再发布、`--publish never` 构建、真实程序启动冒烟与静默安装验证 |
@@ -72,7 +72,7 @@ Get-FileHash -Algorithm SHA512 '.\xbgd-toolbox-setup-1.4.1.exe'
 
 ## 三、安装与使用
 
-1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.4.1.exe` 并运行安装。
+1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `xbgd-toolbox-setup-1.4.3.exe` 并运行安装。
 2. 启动「星布谷地工具箱」。顶栏右侧提供：悬浮窗切换、置顶开关、透明度、版本更新、最小化、关闭。
 3. **游戏中查攻略**：点击悬浮窗按钮或按 `Ctrl+Alt+G` 切到悬浮窗；按住顶栏拖动，拖到四边或四角调整大小；开启置顶后固定在普通窗口与窗口化全屏游戏之上。系统托盘也可随时切换模式、置顶、透明度或检查更新。
 4. **查星空码**：进入「格连商店」，上方选中物品类型，下方小窗口显示该类型全部店铺星空码；点击任意星空码复制。右下角「筛选」按钮可调整默认显示数量或一键展开当前物品全部星空码。
@@ -121,7 +121,7 @@ npm run fetch:shop      # 刷新格连商店公开数据快照
 手动验证任意已发布版本：
 
 ```bash
-node scripts/verify-release.mjs --tag v1.4.1 --download --install-smoke
+node scripts/verify-release.mjs --tag v1.4.3 --download --install-smoke
 ```
 
 若 `npm run dist` 下载 Electron 或构建辅助包超时，可设置国内镜像：
@@ -141,8 +141,8 @@ npm test
 npm run fetch:shop
 # 3. 提交并打新标签推送，Actions 自动构建并发布新 Release
 git add .
-git commit -m "release: v1.4.1"
-git tag v1.4.1
+git commit -m "release: v1.4.3"
+git tag v1.4.3
 git push origin main --tags
 ```
 
