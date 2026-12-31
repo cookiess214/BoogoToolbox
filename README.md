@@ -2,6 +2,7 @@
 <img width="3104" height="1344" alt="工具箱标头海报" src="https://github.com/user-attachments/assets/5e5eaa81-b19a-4fec-9219-c8cf985ff3bb" />
 
 《星布谷地》Windows 电脑端与 Android 端只读攻略查询工具：快速搜索攻略、按物品类型聚合格连商店星空码、内置星布谷地 BWiki 图鉴（含可点击筛选的图鉴页）、可置顶的游戏悬浮窗，以及基于 GitHub Releases 的手动确认更新。
+<img width="2560" height="1263" alt="悬浮窗效果" src="https://github.com/user-attachments/assets/bfc709ed-f368-4f5d-99be-43d2ea026cef" />
 
 项目仓库：[https://github.com/cookiess214/xbgd-toolbox](https://github.com/cookiess214/xbgd-toolbox)
 最新版本下载：[https://github.com/cookiess214/xbgd-toolbox/releases/latest](https://github.com/cookiess214/xbgd-toolbox/releases/latest)
