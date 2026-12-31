@@ -26,7 +26,7 @@ import java.util.concurrent.Executors;
 
 public final class UpdateManager {
 
-    private static final String LATEST_API = "https://api.github.com/repos/cookiess214/xbgd-toolbox/releases/latest";
+    private static final String LATEST_API = "https://api.github.com/repos/cookiess214/BoogoToolbox/releases/latest";
     private static final String APK_PREFIX = "boogo-toolbox-android-v";
 
     private UpdateManager() {

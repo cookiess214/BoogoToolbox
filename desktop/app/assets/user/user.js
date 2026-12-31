@@ -2521,7 +2521,7 @@ function renderSettingsPage() {
   const theme = state.config.theme || 'light';
   const isAndroid = Boolean(window.XbgdAndroid);
   const isDesktop = Boolean(window.desktopBridge);
-  const releaseUrl = 'https://github.com/cookiess214/xbgd-toolbox/releases';
+  const releaseUrl = 'https://github.com/cookiess214/BoogoToolbox/releases';
   let ballSize = 48, ballOpacity = 100, overlayOpacity = 100, searchOpacity = 100, resultsTier = 4;
   if (isAndroid) {
     try {
@@ -3119,7 +3119,7 @@ async function init() {
     if (checkUpd) {
       if (window.XbgdAndroid) window.XbgdAndroid.checkUpdate?.();
       else if (window.desktopBridge?.checkUpdate) await window.desktopBridge.checkUpdate();
-      else window.open('https://github.com/cookiess214/xbgd-toolbox/releases', '_blank', 'noopener,noreferrer');
+      else window.open('https://github.com/cookiess214/BoogoToolbox/releases', '_blank', 'noopener,noreferrer');
       return;
     }
     const copy = t.closest('[data-copy]');

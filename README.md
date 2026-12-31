@@ -2,8 +2,8 @@
 
 《星布谷地》电脑端（Windows）与安卓端一站式查询工具箱：全站搜索（攻略、格连商店、布谷图鉴、星空码、站点、公告）、可筛选的布谷图鉴与统一风格详情页、按物品聚合的格连商店星空码、可拖动缩放的置顶悬浮窗与悬浮搜索框、自定义快捷键，以及基于 GitHub Releases 的手动确认自动更新。
 
-项目仓库：[https://github.com/cookiess214/xbgd-toolbox](https://github.com/cookiess214/xbgd-toolbox)
-最新版本下载：[https://github.com/cookiess214/xbgd-toolbox/releases/latest](https://github.com/cookiess214/xbgd-toolbox/releases/latest)
+项目仓库：[https://github.com/cookiess214/BoogoToolbox](https://github.com/cookiess214/BoogoToolbox)
+最新版本下载：[https://github.com/cookiess214/BoogoToolbox/releases/latest](https://github.com/cookiess214/BoogoToolbox/releases/latest)
 
 > 本仓库为只读用户端公开发行版，仅面向使用者；随版本发布 Windows x64 桌面安装包（EXE）与 Android 安装包（APK）。数据与图片来自「星光小站」与「星布谷地 BWiki」公开内容，非官方工具。
 
@@ -47,44 +47,44 @@
 | 安卓端悬浮窗 | 悬浮球 → 悬浮搜索框 → 大悬浮窗完整流程；拖动搜索框把手调节结果区高度；默认展开 2 / 4 / 6 个词条可调且其余结果可上下滑动；大悬浮窗可拖动标题栏移动、拖动四边与角落缩放；小窗自动适配紧凑布局；大悬浮窗支持系统输入法 |
 | 安卓端悬浮设置 | 悬浮球大小（36–80dp）、悬浮球透明度、大悬浮窗透明度、悬浮搜索框透明度分别设置并持久化；大悬浮窗、悬浮搜索框支持自适应紧凑 UI |
 | 星谷交易与社区 | 格连商店物品聚合、星空码筛选与复制；星谷互助、星谷社区（活动/邀请码/组队） |
-| 蓝图 / 地图 | 蓝图页内嵌星布终端 · 谷地工坊网页；地图页接入星屿分布与岛屿图鉴，标记与卡片联动 |
+| 蓝图 / 地图 | 蓝图页内嵌布谷终端 · 谷地工坊网页；地图页接入星屿分布与岛屿图鉴，标记与卡片联动 |
 | 首页与安装体验 | 首页手绘快捷入口、焦点轮播、当期动态与公告；安装向导支持勾选创建桌面快捷方式；首次启动自动迁移旧版配置 |
 | 手动确认更新 | 启动检查 GitHub Releases，展示更新内容；由用户点击下载，校验 SHA-512 后由用户决定立即安装并重启 |
 
 ## 三、当前版本资源说明
 
-### 3.1 版本 v2.0.0
+### 3.1 版本 v{{VERSION}}
 
 每次更新都会递增版本号并发布新的 GitHub Release 版本包。
 
 | 资源 | 内容 |
 | --- | --- |
-| 版本号 | `2.0.0` |
-| 发布标签 | `v2.0.0` |
-| Windows 安装包 | `boogo-toolbox-setup-2.0.0.exe` |
+| 版本号 | `{{VERSION}}` |
+| 发布标签 | `{{TAG}}` |
+| Windows 安装包 | `{{EXE_NAME}}` |
 | 更新元数据 | `latest.yml`（版本号、安装包文件名、SHA-512、文件大小、发布时间） |
-| 安装包大小 | 126,987,460 字节（约 121.10 MiB） |
-| 安装包 SHA-512 | `H/dwWTLtAzeR802rE7DXJJlaVzS8mmhszDKQu0tEp7Yod184b/Dowt886Yv4cL8Nzh7wz3YnrdesXEnQlmEcFQ==` |
-| 差量更新索引 | `boogo-toolbox-setup-2.0.0.exe.blockmap`（134,268 字节） |
-| 安卓安装包 | `boogo-toolbox-android-v2.0.0.apk`（7,105,021 字节，约 6.78 MiB；SHA-256：`473679715d2fe700bcda53af07670d2c8c46988cc6565937d73b0e023c2370ef`） |
+| 安装包大小 | {{EXE_SIZE}} 字节（约 {{EXE_MB}} MiB） |
+| 安装包 SHA-512 | `{{SHA512}}` |
+| 差量更新索引 | `{{EXE_NAME}}.blockmap`（{{BLOCKMAP_SIZE}} 字节） |
+| 安卓安装包 | `{{APK_NAME}}`（{{APK_SIZE}} 字节，约 {{APK_MB}} MiB；SHA-256：`{{APK_SHA256}}`） |
 | 适用系统 | Windows 10 / 11 64 位（x64）；Android 7.0（API 24）及以上 |
 | 安装方式 | Windows：NSIS 安装程序，可选择安装目录、创建桌面与开始菜单快捷方式；无代码签名，首次运行可能弹出 SmartScreen，选择「更多信息 → 仍要运行」。Android：直接安装 APK |
-| 直接下载 | [Windows 安装包](https://github.com/cookiess214/xbgd-toolbox/releases/download/v2.0.0/boogo-toolbox-setup-2.0.0.exe) · [Android 安装包](https://github.com/cookiess214/xbgd-toolbox/releases/download/v2.0.0/boogo-toolbox-android-v2.0.0.apk) |
+| 直接下载 | [Windows 安装包](https://github.com/cookiess214/BoogoToolbox/releases/download/{{TAG}}/{{EXE_NAME}}) · [Android 安装包](https://github.com/cookiess214/BoogoToolbox/releases/download/{{TAG}}/{{APK_NAME}}) |
 
 校验安装包（PowerShell）：
 
 ```powershell
-Get-FileHash -Algorithm SHA512 '.\boogo-toolbox-setup-2.0.0.exe'
+Get-FileHash -Algorithm SHA512 '.\{{EXE_NAME}}'
 # 输出应与上表 SHA-512 一致
 ```
 
-`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `boogo-toolbox-setup-2.0.0.exe`，避免更新通道编码问题）；Windows 应用显示名、快捷方式名为「布谷工具箱」，主程序文件名 `BoogoToolbox.exe`。
+`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `{{EXE_NAME}}`，避免更新通道编码问题）；Windows 应用显示名、快捷方式名为「布谷工具箱」，主程序文件名 `BoogoToolbox.exe`。
 
 ### 3.2 版本历史
 
 | 版本 | 主要变化 |
 | --- | --- |
-| `v2.0.0`（当前） | **v2.0.0 大版本**：更名为「布谷工具箱 / BoogoToolbox」并迁移旧版配置；重构导航（布谷图鉴、蓝图、地图、悬停下拉菜单）；星谷交易今日菜价重建、支持应用内发布商品；星谷社区新增活动/邀请码/组队；蓝图与地图内嵌；搜索支持图鉴与菜谱优先级、原站图片与结构化信息；格连商店同名物品聚合成单条最新星空码；布谷图鉴详情页统一软件风格 UI；电脑端新增悬浮搜索框（无悬浮球）、图钉置顶、自定义单键/组合键快捷键、放大化优先置顶悬浮窗/正常页面设置；安卓端新增悬浮球/悬浮搜索框/大悬浮窗完整流程、结果高度调节与 2/4/6 档位、独立透明度与悬浮球大小设置、小窗自适应 UI、悬浮窗输入法修复、切换页面蓝块/闪白修复；首页焦点轮播与快捷入口、安装向导桌面快捷方式；新增 Android APK 同版本发布 |
+| `v{{VERSION}}`（当前） | **v2.0.0 大版本**：更名为「布谷工具箱 / BoogoToolbox」并迁移旧版配置；重构导航（布谷图鉴、蓝图、地图、悬停下拉菜单）；星谷交易今日菜价重建、支持应用内发布商品；星谷社区新增活动/邀请码/组队；蓝图与地图内嵌；搜索支持图鉴与菜谱优先级、原站图片与结构化信息；格连商店同名物品聚合成单条最新星空码；布谷图鉴详情页统一软件风格 UI；电脑端新增悬浮搜索框（无悬浮球）、图钉置顶、自定义单键/组合键快捷键、放大化优先置顶悬浮窗/正常页面设置；安卓端新增悬浮球/悬浮搜索框/大悬浮窗完整流程、结果高度调节与 2/4/6 档位、独立透明度与悬浮球大小设置、小窗自适应 UI、悬浮窗输入法修复、切换页面蓝块/闪白修复；首页焦点轮播与快捷入口、安装向导桌面快捷方式；新增 Android APK 同版本发布 |
 | `v1.4.5` | 悬浮窗、图鉴与自动更新细节优化 |
 | `v1.4.0` | 参考 BWiki 原站重绘只读 Wiki 界面：棕金奶油主题、返回按钮、物品图鉴卡片模板与响应式适配 |
 | `v1.3.0` | 新增只读 Wiki 页面系统：门户、搜索、文章页（目录、图片灯箱、原站内联样式保留）与「原站窗口」回退 |
@@ -102,7 +102,7 @@ Get-FileHash -Algorithm SHA512 '.\boogo-toolbox-setup-2.0.0.exe'
 
 ## 四、安装与使用
 
-1. 从 [Releases](https://github.com/cookiess214/xbgd-toolbox/releases/latest) 下载 `boogo-toolbox-setup-2.0.0.exe`（电脑端）或 `boogo-toolbox-android-v2.0.0.apk`（安卓端）。
+1. 从 [Releases](https://github.com/cookiess214/BoogoToolbox/releases/latest) 下载 `{{EXE_NAME}}`（电脑端）或 `{{APK_NAME}}`（安卓端）。
 2. **电脑端顶栏**：搜索框（`/` 聚焦）、主题切换、打开悬浮搜索框、图钉置顶开关、设置、版本更新、最小化、最大化/还原、关闭。
 3. **电脑端悬浮搜索**：按 `Ctrl+Alt+G`（可自定义）或点击顶栏搜索图标呼出悬浮搜索框；输入关键词即时显示结果；放大镜按钮点击搜索、长按拖动窗口；拖动结果区底部把手调高；放大按钮和大悬浮窗的放大化按钮按设置打开「锁定置顶悬浮窗」或「正常软件页面」。
 4. **布谷图鉴**：进入「布谷图鉴」浏览核心图鉴、探索与指南、实用工具；植物 / 生物 / 菜肴 / 家具 / 服饰等页面可搜索、按属性筛选并查看统一风格的详情页。
@@ -113,7 +113,7 @@ Get-FileHash -Algorithm SHA512 '.\boogo-toolbox-setup-2.0.0.exe'
 
 ## 五、内置自动更新机制
 
-更新由 `electron-updater` 实现，配置源为 `publish: [{ provider: "github", owner: "cookiess214", repo: "xbgd-toolbox" }]`。
+更新由 `electron-updater` 实现，配置源为 `publish: [{ provider: "github", owner: "cookiess214", repo: "BoogoToolbox" }]`。
 
 - **自动检测**：已打包安装的程序启动约 3 秒后检查一次 GitHub Releases，此后每 6 小时检查一次；也可点击顶栏「版本更新」或托盘「检查版本更新」手动触发。检测到新版本时不会自动下载，更新面板展示本次更新内容与「在 GitHub 查看完整发布说明」。
 - **手动下载**：点击「下载更新」后才开始下载并显示百分比与已下载/总大小；下载完成后校验 `latest.yml` 提供的 SHA-512。

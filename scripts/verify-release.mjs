@@ -15,7 +15,7 @@
  *   node scripts/verify-release.mjs --tag v1.2.2
  *   node scripts/verify-release.mjs --tag v1.2.2 --download --install-smoke
  *
- * 可选参数：--keep（保留临时目录）、--repo <owner/repo>（默认 cookiess214/xbgd-toolbox）
+ * 可选参数：--keep（保留临时目录）、--repo <owner/repo>（默认 cookiess214/BoogoToolbox）
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -45,7 +45,7 @@ function option(name, fallback = '') {
 
 const DIST = resolve(ROOT, option('--dist', 'desktop/dist'));
 const TAG = option('--tag', '');
-const REPO = option('--repo', 'cookiess214/xbgd-toolbox');
+const REPO = option('--repo', 'cookiess214/BoogoToolbox');
 let WANT_SMOKE = flag('--smoke');
 const WANT_INSTALL_SMOKE = flag('--install-smoke');
 const WANT_DOWNLOAD = flag('--download');

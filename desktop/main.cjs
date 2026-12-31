@@ -117,7 +117,7 @@ function normalizeReleaseNotes(info, fallback = '') {
 async function fetchGithubReleaseNotes(version) {
   if (!version) return '';
   try {
-    const res = await fetch(`https://api.github.com/repos/cookiess214/xbgd-toolbox/releases/tags/v${encodeURIComponent(version)}`, {
+    const res = await fetch(`https://api.github.com/repos/cookiess214/BoogoToolbox/releases/tags/v${encodeURIComponent(version)}`, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'BoogoToolbox' },
       signal: AbortSignal.timeout(8000),
     });
@@ -359,13 +359,13 @@ function setupAutoUpdater() {
   autoUpdater.on('checking-for-update', () => emitUpdateState({ status: 'checking', error: '' }));
   autoUpdater.on('update-available', async (info) => {
     const latest = info.version;
-    const releaseUrl = `https://github.com/cookiess214/xbgd-toolbox/releases/tag/v${latest}`;
+    const releaseUrl = `https://github.com/cookiess214/BoogoToolbox/releases/tag/v${latest}`;
     // 记录安装包元数据，供多线程下载器使用（GitHub Provider 的 files[].url 为绝对地址）
     const fileMeta = (info.files || []).find((f) => /\.exe$/i.test(String(f.url || f.name || ''))) || (info.files || [])[0];
     if (fileMeta) {
       let fileUrl = String(fileMeta.url || '');
       if (fileUrl && !/^https?:/i.test(fileUrl)) {
-        fileUrl = `https://github.com/cookiess214/xbgd-toolbox/releases/download/v${latest}/${fileUrl}`;
+        fileUrl = `https://github.com/cookiess214/BoogoToolbox/releases/download/v${latest}/${fileUrl}`;
       }
       pendingUpdateFile = {
         url: fileUrl || '',
