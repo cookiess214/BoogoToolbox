@@ -317,14 +317,16 @@ const DOCK_ITEMS = [
   { id: 'home', icon: 'home', label: '首页', href: '#home' },
   { id: 'wiki', icon: 'book', label: '图鉴', href: '#wiki' },
   { id: 'search', icon: 'search', label: '搜索', href: '#search' },
+  { id: 'video', icon: 'video', label: '视频', href: '#video' },
   { id: 'hub', icon: 'sliders', label: '工具', href: '#hub' },
   { id: 'settings', icon: 'settings', label: '设置', href: '#settings' },
 ];
-const DOCK_HUB_SECTIONS = ['hub', 'tools', 'shop', 'mutual', 'community', 'ranking', 'blueprints', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'guides', 'gallery', 'links', 'notices'];
+const DOCK_HUB_SECTIONS = ['hub', 'tools', 'shop', 'mutual', 'community', 'ranking', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'guides', 'gallery', 'links', 'notices'];
 
 function dockSection() {
   const raw = location.hash.replace(/^#/, '') || 'home';
   if (raw.startsWith('wiki')) return 'wiki';
+  if (raw.startsWith('video')) return 'video';
   if (raw.startsWith('guide/')) return 'hub';
   const section = raw.split('?')[0];
   if (section === 'home') return 'home';
@@ -334,11 +336,19 @@ function dockSection() {
   return 'home';
 }
 
+let refreshDock = () => {};
 function setupDock() {
-  if (root.dataset.client !== 'android') return;
+  if (root.dataset.client !== 'android' && root.dataset.phoneMode !== '1') return;
   const dock = document.getElementById('dock');
   if (!dock) return;
-  dock.innerHTML = `<span class="dock-pill" aria-hidden="true"></span>${DOCK_ITEMS.map((it) => `
+  if (dock.dataset.ready === '1') {
+    dock.hidden = false;
+    document.body.classList.add('has-dock');
+    refreshDock();
+    return;
+  }
+  dock.dataset.ready = '1';
+  dock.innerHTML = `<span class="dock-pill-base" aria-hidden="true"></span><span class="dock-pill" aria-hidden="true"></span>${DOCK_ITEMS.map((it) => `
     <button class="dock-item" type="button" data-dock="${it.id}" aria-label="${it.label}">
       ${icon(it.icon, 20)}<span>${it.label}</span>
     </button>`).join('')}`;
@@ -346,8 +356,19 @@ function setupDock() {
   document.body.classList.add('has-dock');
 
   const pill = dock.querySelector('.dock-pill');
+  const pillBase = dock.querySelector('.dock-pill-base');
+  let lastDockActive = '';
   const paint = (active) => {
-    dock.querySelectorAll('.dock-item').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.dock === active));
+    dock.querySelectorAll('.dock-item').forEach((btn) => {
+      const on = btn.dataset.dock === active;
+      btn.classList.toggle('is-active', on);
+      if (on && lastDockActive && lastDockActive !== active) {
+        btn.classList.remove('dock-pop');
+        void btn.offsetWidth;
+        btn.classList.add('dock-pop');
+      }
+    });
+    lastDockActive = active;
     const btn = dock.querySelector('.dock-item.is-active');
     if (!btn || !pill) { if (pill) pill.style.opacity = '0'; return; }
     const dr = dock.getBoundingClientRect();
@@ -355,30 +376,295 @@ function setupDock() {
     pill.style.opacity = '1';
     pill.style.transform = `translateX(${Math.round(br.left - dr.left)}px)`;
     pill.style.width = `${Math.round(br.width)}px`;
+    if (pillBase) {
+      pillBase.style.opacity = '1';
+      pillBase.style.transform = `translateX(${Math.round(br.left - dr.left)}px)`;
+      pillBase.style.width = `${Math.round(br.width)}px`;
+    }
   };
   paint(dockSection());
 
-  dock.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-dock]');
-    if (!btn) return;
-    const item = DOCK_ITEMS.find((x) => x.id === btn.dataset.dock);
+  let suppressClick = false;
+  let dragOrigin = '';
+  const goDock = (id) => {
+    const item = DOCK_ITEMS.find((x) => x.id === id);
     if (!item) return;
     if (dockSection() === item.id && location.hash === item.href) {
       document.getElementById('main')?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
     }
     location.hash = item.href;
+  };
+  dock.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dock]');
+    if (!btn) return;
+    if (suppressClick) { suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
+    goDock(btn.dataset.dock);
+  }, true);
+
+  // 长按拉起 + 左右自由拖动切换：仅电脑端手机模式与安卓端启用，桌面端保持普通点击
+  const canDragDock = () => root.dataset.client === 'android' || root.dataset.phoneMode === '1';
+  const LONG_PRESS_MS = 240;
+  let press = null;
+  let longTimer = 0;
+  const clearLift = (restoreActive = dragOrigin) => {
+    dock.classList.remove('is-drag-mode');
+    dock.querySelectorAll('.dock-item').forEach((b) => {
+      b.classList.remove('is-lifted', 'is-drag-hover', 'is-shift-left', 'is-shift-right');
+      b.style.transform = '';
+      if (restoreActive) b.classList.toggle('is-active', b.dataset.dock === restoreActive);
+    });
+    if (pill) pill.classList.remove('is-lifted');
+    // 恢复唯一静态高亮底座，避免拖动后残留两个色块
+    requestAnimationFrame(() => paint(dockSection()));
+  };
+  const moveLift = (clientX) => {
+    if (!press?.active || !pill) return;
+    const dr = dock.getBoundingClientRect();
+    // 高亮色块以指针为中心自由移动；拖动期隐藏白色底座，只保留一个半透明色块
+    const pillW = pillBase?.offsetWidth || Math.round(dr.width / Math.max(1, DOCK_ITEMS.length));
+    const left = Math.max(dr.left + 4, Math.min(dr.right - pillW - 4, clientX - pillW / 2));
+    const dx = Math.round(left - dr.left);
+    pill.style.transform = `translateX(${dx}px) translateY(-4px) scale(1.06)`;
+    pill.style.width = `${pillW}px`;
+    pill.style.opacity = '1';
+    if (pillBase) pillBase.style.opacity = '0';
+    let hoverBtn = null;
+    dock.querySelectorAll('.dock-item').forEach((b) => {
+      const br = b.getBoundingClientRect();
+      const on = clientX >= br.left && clientX <= br.right;
+      b.classList.toggle('is-drag-hover', on);
+      // 原选中项文字恢复常态，拖动落点项即时变色
+      b.classList.toggle('is-active', on);
+      if (on) hoverBtn = b;
+    });
+    if (hoverBtn) press.hoverId = hoverBtn.dataset.dock;
+  };
+  const activate = (e) => {
+    if (!press) return;
+    dragOrigin = dock.querySelector('.dock-item.is-active')?.dataset.dock || '';
+    press.active = true;
+    dock.classList.add('is-drag-mode');
+    if (pill) pill.classList.add('is-lifted');
+    try { dock.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    try { navigator.vibrate?.(10); } catch { /* ignore */ }
+    moveLift(e.clientX);
+  };
+  dock.addEventListener('pointerdown', (e) => {
+    if (!canDragDock() || e.button > 0) return;
+    const btn = e.target.closest('[data-dock]');
+    if (!btn) return;
+    clearTimeout(longTimer);
+    press = { id: btn.dataset.dock, startX: e.clientX, startY: e.clientY, active: false, hoverId: btn.dataset.dock, pointerId: e.pointerId };
+    longTimer = setTimeout(() => activate(e), LONG_PRESS_MS);
   });
+  dock.addEventListener('pointermove', (e) => {
+    if (!press || e.pointerId !== press.pointerId) return;
+    if (!press.active) {
+      if (Math.abs(e.clientX - press.startX) > 12 || Math.abs(e.clientY - press.startY) > 12) {
+        clearTimeout(longTimer);
+        press = null;
+      }
+      return;
+    }
+    e.preventDefault();
+    moveLift(e.clientX);
+  });
+  const finishPress = (e, cancelled = false) => {
+    clearTimeout(longTimer);
+    if (!press || e.pointerId !== press.pointerId) return;
+    const wasActive = press.active;
+    const target = press.hoverId;
+    press = null;
+    clearLift(cancelled ? dragOrigin : (target || dragOrigin));
+    if (wasActive) {
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 400);
+      if (!cancelled && target) goDock(target);
+      else requestAnimationFrame(() => paint(dockSection()));
+    }
+  };
+  dock.addEventListener('pointerup', (e) => finishPress(e));
+  dock.addEventListener('pointercancel', (e) => finishPress(e, true));
+  dock.addEventListener('lostpointercapture', (e) => { if (press?.active) finishPress(e, true); });
 
   let raf = 0;
   const refresh = () => {
     if (raf) cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => { raf = 0; paint(dockSection()); });
   };
+  refreshDock = refresh;
   window.addEventListener('hashchange', refresh);
   window.addEventListener('resize', refresh);
   try { new ResizeObserver(refresh).observe(dock); } catch { /* ignore */ }
   requestAnimationFrame(() => paint(dockSection()));
+}
+
+// ===== 手机模式：电脑端右上角切换为手机端 UI 布局（含手机外框与底部 Dock） =====
+// 与 desktop/main.cjs 的 animateWindowBounds(380ms) 同步：DOM 归位在窗口缩放收尾后执行，避免中途跳变
+const MODE_ANIM_MS = 390;
+let phoneLeaveTimer = 0;
+let phoneSwitchTimer = 0;
+const phoneFrameOrigParents = new Map();
+function setPhoneFrame(on, animate = true) {
+  let frame = document.getElementById('phone-frame');
+  clearTimeout(phoneLeaveTimer);
+  clearTimeout(phoneSwitchTimer);
+  root.classList.add('is-mode-switching');
+  const settle = () => {
+    root.classList.remove('is-mode-switching');
+    frame?.classList.remove('is-anim-in', 'is-anim-out');
+    window.dispatchEvent(new Event('resize'));
+    requestAnimationFrame(() => refreshDock());
+  };
+  if (on) {
+    if (!frame) {
+      frame = document.createElement('div');
+      frame.id = 'phone-frame';
+      frame.className = 'phone-frame';
+      document.body.appendChild(frame);
+      for (const sel of ['.topbar', '.topnav', '.shell', '.footer', '.dock']) {
+        const el = document.querySelector(sel);
+        if (el) {
+          phoneFrameOrigParents.set(el, el.parentElement);
+          frame.appendChild(el);
+        }
+      }
+    }
+    frame.hidden = false;
+    frame.classList.remove('is-anim-out', 'is-anim-in');
+    if (animate) {
+      void frame.offsetWidth;
+      frame.classList.add('is-anim-in');
+      phoneSwitchTimer = setTimeout(settle, MODE_ANIM_MS + 30);
+    } else settle();
+  } else if (frame) {
+    const release = () => {
+      if (!frame || !frame.isConnected) return;
+      for (const child of [...frame.children]) {
+        const orig = phoneFrameOrigParents.get(child);
+        (orig && orig.isConnected ? orig : document.body).appendChild(child);
+      }
+      phoneFrameOrigParents.clear();
+      frame.remove();
+      settle();
+    };
+    if (animate) {
+      frame.classList.remove('is-anim-in');
+      frame.classList.add('is-anim-out');
+      phoneLeaveTimer = setTimeout(release, MODE_ANIM_MS + 10);
+    } else release();
+  } else settle();
+}
+
+function setupPhoneMode() {
+  // 安卓端保留原有底部胶囊导航，不套用电脑端手机模式窗口切换
+  if (root.dataset.client === 'android') return;
+  const btn = document.getElementById('phone-mode-btn');
+  if (!btn) return;
+  let on = false;
+  let applied = null;
+  try { on = localStorage.getItem('xbgd-phone-mode') === '1'; } catch { /* ignore */ }
+  function apply(next, fromBridge = false) {
+    const target = Boolean(next);
+    // 主进程 setPhoneMode 会广播 phone-mode-changed 回到发起端，避免同一次切换重入并重启动画
+    if (applied !== null && applied === target) return;
+    const animate = applied !== null;
+    applied = target;
+    on = target;
+    root.dataset.phoneMode = on ? '1' : '0';
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.innerHTML = `${icon('phone', 15)}<span>${on ? '电脑模式' : '手机模式'}</span>`;
+    btn.title = on ? '切回软件原 UI（电脑模式）' : '切换到手机端 UI 布局';
+    btn.setAttribute('aria-label', on ? '电脑模式' : '手机模式');
+    setPhoneFrame(on, animate);
+    if (on) setupDock();
+    else {
+      const dock = document.getElementById('dock');
+      if (dock) dock.hidden = true;
+      document.body.classList.remove('has-dock');
+    }
+    try { localStorage.setItem('xbgd-phone-mode', on ? '1' : '0'); } catch { /* ignore */ }
+    if (!fromBridge) bridge?.setPhoneMode?.(on);
+    if (!on && !fromBridge) bridge?.showDesktop?.();
+    // 模式切换期间不触发 resize：避免弹簧滑动条与布局反复重算造成卡顿
+    if (!animate) {
+      window.dispatchEvent(new Event('resize'));
+      requestAnimationFrame(() => refreshDock());
+    }
+  }
+  btn.addEventListener('click', () => apply(!on));
+  bridge?.onPhoneModeChange?.((v) => apply(v, true));
+  apply(on);
+}
+
+// ===== 电脑端底部「启动星布谷地」胶囊：首次自动扫描 exe 并提示，点击直接启动游戏 =====
+function setupGameLaunch() {
+  if (!bridge || root.dataset.client !== 'desktop') return;
+  const pill = document.createElement('button');
+  pill.className = 'game-launch-pill';
+  pill.id = 'game-launch-pill';
+  pill.type = 'button';
+  pill.className = 'game-launch-pill game-start-btn';
+  pill.innerHTML = `
+    <span class="game-start-play" aria-hidden="true">${icon('play', 20)}</span>
+    <span class="game-start-label">开始游戏</span>`;
+  document.body.appendChild(pill);
+  let gamePath = '';
+  const shortPath = (p) => {
+    if (!p) return '';
+    const name = p.split(/[\\/]/).pop() || p;
+    return name;
+  };
+  function paintStatus() {
+    pill.classList.toggle('is-ready', Boolean(gamePath));
+    pill.title = gamePath ? `启动星布谷地：${gamePath}` : '未找到星布谷地，点击重新扫描或前往设置选择 exe';
+  }
+  function handleStatus(info) {
+    if (!info) return;
+    if (info.chosen) {
+      gamePath = info.path || '';
+      paintStatus();
+      toast(`已设置游戏路径：${shortPath(gamePath)}`, 'ok');
+      return;
+    }
+    if (info.launched) { toast('正在启动星布谷地…', 'ok'); return; }
+    if (info.launched === false && info.error) { toast(`启动失败：${info.error}`); return; }
+    if (info.scanned) {
+      gamePath = info.found ? (info.path || '') : '';
+      paintStatus();
+      if (info.found) toast(`已自动扫描到星布谷地：${shortPath(gamePath)}`, 'ok');
+      else toast('未扫描到星布谷地，可在「设置 → 游戏启动」手动选择 exe');
+      window.dispatchEvent(new CustomEvent('xbgd:game-status', { detail: { found: Boolean(gamePath), path: gamePath } }));
+      return;
+    }
+    if (typeof info.found === 'boolean' && info.path) {
+      gamePath = info.path;
+      paintStatus();
+      window.dispatchEvent(new CustomEvent('xbgd:game-status', { detail: { found: Boolean(gamePath), path: gamePath } }));
+    }
+  }
+  bridge.onGameStatus?.(handleStatus);
+  pill.addEventListener('click', async () => {
+    if (!gamePath) {
+      const found = await bridge.gameScan?.();
+      if (!found) {
+        toast('未扫描到星布谷地，请在设置中选择游戏 exe 路径');
+        location.hash = '#settings';
+      }
+      return;
+    }
+    const res = await bridge.gameLaunch?.();
+    if (res && res.error) toast(`启动失败：${res.error}`);
+  });
+  bridge.gameInit?.().then((p) => { if (p) { gamePath = p; paintStatus(); } }).catch(() => {});
+  window.addEventListener('xbgd:game-choose', async () => {
+    const p = await bridge.gameChoosePath?.();
+    if (p) location.hash = '#settings';
+  });
+  window.addEventListener('xbgd:game-scan', async () => { await bridge.gameScan?.(); });
+  paintStatus();
 }
 
 // ===== Android 边缘滑动返回：左缘右滑返回上一页，带进度光条反馈 =====
@@ -406,8 +692,10 @@ if (root.dataset.client === 'android') {
     const dx = e.changedTouches[0].clientX - sx;
     const dyAbs = Math.abs(e.changedTouches[0].clientY - sy);
     if (veil) { veil.classList.remove('is-active'); veil.style.setProperty('--back-progress', '0'); }
-    if (dx > 96 && dyAbs < 72) window.history.back();
+    if (dx > 96 && dyAbs < 72) (window.appGoBack ? window.appGoBack() : window.history.back());
   }, { passive: true });
 }
 
 setupDock();
+setupGameLaunch();
+setupPhoneMode();

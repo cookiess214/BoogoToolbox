@@ -1,0 +1,146 @@
+{
+  "云果": [
+    {
+      "skill": "采集",
+      "expert": true
+    },
+    {
+      "skill": "捕虫",
+      "expert": false
+    }
+  ],
+  "哈佩诺": [
+    {
+      "skill": "捕虫",
+      "expert": true
+    },
+    {
+      "skill": "采集",
+      "expert": false
+    },
+    {
+      "skill": "拾潮",
+      "expert": false
+    }
+  ],
+  "热贝尔": [
+    {
+      "skill": "采矿",
+      "expert": true
+    },
+    {
+      "skill": "钓鱼",
+      "expert": false
+    },
+    {
+      "skill": "拾潮",
+      "expert": false
+    }
+  ],
+  "绵朵莉": [
+    {
+      "skill": "采集",
+      "expert": true
+    },
+    {
+      "skill": "伐木",
+      "expert": false
+    },
+    {
+      "skill": "捕虫",
+      "expert": false
+    }
+  ],
+  "缇卡": [
+    {
+      "skill": "拾潮",
+      "expert": true
+    },
+    {
+      "skill": "采集",
+      "expert": true
+    },
+    {
+      "skill": "钓鱼",
+      "expert": false
+    },
+    {
+      "skill": "捕虫",
+      "expert": false
+    }
+  ],
+  "萨飞里": [
+    {
+      "skill": "伐木",
+      "expert": true
+    },
+    {
+      "skill": "钓鱼",
+      "expert": true
+    },
+    {
+      "skill": "采矿",
+      "expert": false
+    },
+    {
+      "skill": "捕虫",
+      "expert": false
+    }
+  ],
+  "蛮蛮": [
+    {
+      "skill": "采矿",
+      "expert": true
+    },
+    {
+      "skill": "伐木",
+      "expert": true
+    },
+    {
+      "skill": "拾潮",
+      "expert": false
+    }
+  ],
+  "鹤玉": [
+    {
+      "skill": "采集",
+      "expert": true
+    },
+    {
+      "skill": "采矿",
+      "expert": false
+    },
+    {
+      "skill": "伐木",
+      "expert": false
+    }
+  ],
+  "伊佐奇": [
+    {
+      "skill": "捕虫",
+      "expert": true
+    },
+    {
+      "skill": "采矿",
+      "expert": false
+    },
+    {
+      "skill": "伐木",
+      "expert": false
+    }
+  ],
+  "多杰朗": [
+    {
+      "skill": "伐木",
+      "expert": true
+    },
+    {
+      "skill": "拾潮",
+      "expert": true
+    },
+    {
+      "skill": "钓鱼",
+      "expert": false
+    }
+  ]
+}

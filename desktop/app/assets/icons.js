@@ -37,6 +37,8 @@ const PATHS = {
   accessibility: '<circle cx="12" cy="5.5" r="1.8"/><path d="M4.5 9.5c2.5.8 5 1.2 7.5 1.2s5-.4 7.5-1.2M12 10.7V14m0 0-3 6.5m3-6.5 3 6.5"/>',
   'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
   shield: '<path d="M12 3 5 5.8v5.4c0 4.5 3 7.6 7 9.8 4-2.2 7-5.3 7-9.8V5.8Z"/><path d="m9 12 2 2 4-4"/>',
+  video: '<rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10 6-3.5v11l-6-3.5"/>',
+  warn: '<path d="M12 4.5 3.5 19h17L12 4.5Z"/><path d="M12 10v3.5M12 16.2h.01"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
@@ -58,6 +60,9 @@ const PATHS = {
   expandDiag: '<path d="M14 4.5h5.5V10M19.5 4.5 13 11M10 19.5H4.5V14M4.5 19.5 11 13"/>',
   collapseDiag: '<path d="M4.5 4.5 10 10M10 10H5M10 10V5M19.5 19.5 14 14M14 14h5M14 14v5"/>',
   pin: '<path d="M12 17.5V21.5"/><path d="M7.8 3.5h8.4l-1.2 5 2.7 2.6v1.7H6.3v-1.7L9 8.5Z"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2v9.6M14.8 8.4c-.8-.7-1.8-1.1-2.8-1.1-1.8 0-3.2 1.1-3.2 2.6s1.4 2.4 3.2 2.8c1.7.4 3.2 1.1 3.2 2.6s-1.4 2.6-3.2 2.6c-1 0-2-.4-2.8-1.1"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.2"/><path d="M10.5 18.5h3"/>',
+  play: '<path d="M8 5.5 19 12 8 18.5Z"/>',
 };
 
 export function icon(name, size = 18, cls = '') {

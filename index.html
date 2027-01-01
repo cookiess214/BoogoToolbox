@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
-  <meta name="description" content="布谷工具箱（BoogoToolbox）用户端：星谷互助与交易、布谷图鉴、蓝图与星屿地图、玩法攻略与外部工具站点。" />
+  <meta name="description" content="布谷工具箱（BoogoToolbox）用户端：星谷互助与交易、布谷图鉴、星屿地图、玩法攻略与外部工具站点。" />
   <title>布谷工具箱 · BoogoToolbox</title>
   <link rel="stylesheet" href="./assets/styles.css" />
   <link rel="stylesheet" href="./assets/wiki.css" />
@@ -11,27 +11,38 @@
   <script src="./assets/img-white.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="#home" id="brand" aria-label="返回首页"></a>
-      <div class="topbar-spacer"></div>
-      <div class="search-wrap" id="search-wrap">
-        <div class="search-box">
-          <span id="search-ico"></span>
-          <input id="search-input" type="search" autocomplete="off" placeholder="搜索攻略、物品、星空码、站点" aria-label="全站搜索" />
-          <span class="kbd" aria-hidden="true">/</span>
+  <header class="app-header" id="app-header">
+    <div class="topbar">
+      <div class="topbar-inner">
+        <button class="app-back" id="app-back" type="button" data-app-back aria-label="返回" title="返回上一页"></button>
+        <a class="brand" href="#home" id="brand" aria-label="返回首页"></a>
+        <div class="topbar-spacer"></div>
+        <div class="search-wrap" id="search-wrap">
+          <div class="search-box">
+            <span id="search-ico"></span>
+            <input id="search-input" type="search" autocomplete="off" placeholder="搜索攻略、物品、星空码、站点" aria-label="全站搜索" />
+            <span class="kbd" aria-hidden="true">/</span>
+          </div>
+          <div class="search-panel" id="search-panel" hidden></div>
         </div>
-        <div class="search-panel" id="search-panel" hidden></div>
+        <button class="phone-mode-btn" id="phone-mode-btn" type="button" aria-label="手机模式" title="切换到手机端 UI 布局"></button>
+        <button class="icon-btn" id="theme-btn" type="button" aria-label="切换明暗主题"></button>
       </div>
-      <button class="icon-btn" id="theme-btn" type="button" aria-label="切换明暗主题"></button>
     </div>
+    <nav class="topnav" id="nav" aria-label="内容分区"></nav>
   </header>
-  <nav class="topnav" id="nav" aria-label="内容分区"></nav>
-  <div class="shell shell-single">
-    <main class="main" id="main"></main>
+  <div class="app-layout" id="app-layout">
+    <div class="left-pane" id="left-pane">
+      <div class="shell shell-single">
+        <main class="main" id="main"></main>
+      </div>
+      <footer class="footer" id="footer"></footer>
+    </div>
+    <aside class="side-pane" id="side-pane" aria-label="官方公告与兑换码"></aside>
+    <div class="side-auto-hotzone" id="side-auto-hotzone" aria-hidden="true"></div>
   </div>
-  <footer class="footer" id="footer"></footer>
   <nav class="dock" id="dock" aria-label="底部导航" hidden></nav>
   <script type="module" src="./assets/user/user.js"></script>
+  <script type="module" src="./assets/client.js"></script>
 </body>
 </html>

@@ -122,7 +122,7 @@ export async function publishShopBatch({ starCode, authorName = '', itemNames = 
   });
 }
 
-// ---------------- 布谷终端（xbgdtool.com）蓝图 / 地图公开接口 ----------------
+// ---------------- 星布终端（xbgdtool.com）蓝图 / 地图公开接口 ----------------
 // 浏览器访问路径前缀（站点 SPA 内置的 API 前缀，GET 无需登录）
 const XBGD_BASE = 'https://xbgdtool.com/9QOGpLQP5SxypD4W';
 
@@ -135,7 +135,7 @@ async function xbgdRaw(path) {
   if (!res.ok) {
     let msg = '';
     try { msg = (await res.json())?.error || ''; } catch { /* ignore */ }
-    throw new Error(msg || `布谷终端接口返回 ${res.status}`);
+    throw new Error(msg || `星布终端接口返回 ${res.status}`);
   }
   return res.json();
 }

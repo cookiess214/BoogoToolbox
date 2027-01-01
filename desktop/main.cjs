@@ -10,7 +10,7 @@
  *   多线程分片下载器（8 并发 Range + 重试 + SHA-512 校验 + 单流回退），安装为静默 NSIS，
  *   可手动或自动安装并重启，
  */
-const { app, BrowserWindow, ipcMain, Menu, Tray, globalShortcut, shell, nativeImage, session } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, globalShortcut, shell, nativeImage, session, dialog, clipboard } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const http = require('node:http');
 const https = require('node:https');
@@ -18,6 +18,8 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const nodePath = require('node:path');
+const gameUpdate = require('./game-update.cjs');
+const { injectEmbedHead } = require('./fitting-embed.cjs');
 
 // 发布自动化验证：--smoke-test 会使用隔离的临时 userData，加载页面完成自检后退出；正常启动不受影响
 const SMOKE_TEST = process.argv.includes('--smoke-test');
@@ -43,6 +45,7 @@ if (!SMOKE_TEST && !QA_PORT) {
 
 const APP_DIR = nodePath.join(__dirname, 'app');
 const STATE_FILE = nodePath.join(app.getPath('userData'), 'window-state.json');
+const GAME_PATH_FILE = nodePath.join(app.getPath('userData'), 'game-path.json');
 const UPDATE_PREFS_FILE = nodePath.join(app.getPath('userData'), 'update-prefs.json');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -58,6 +61,7 @@ const MIME = {
 };
 
 let serverUrl = '';
+let fittingServerUrl = '';
 let desktopWin = null;
 let floatingWin = null;
 let searchWin = null;
@@ -69,11 +73,138 @@ let opacity = 1;
 let expandPrefer = 'pinned';
 let floatingShortcut = 'Ctrl+Alt+G';
 let searchBounds = null;
+let phoneMode = false;
+let prePhoneBounds = null;
+let prePhoneTopmost = null;
+let boundsAnimTimer = null;
+let boundsAnimToken = 0;
+let gameScannedAtStartup = false;
 let saveTimer = null;
 let autoInstallAfterDownload = false;
 let updateState = { status: 'idle', version: '', latest: '', percent: 0, transferred: 0, total: 0, error: '', notes: '', releaseUrl: '' };
 let updateTimer = null;
 const LIVE_SEARCH_CACHE = new Map();
+
+// ===== B 站公开视频检索（视频区专用）：wbi 签名 + 匿名 buvid Cookie，带缓存 =====
+const BILI_SEARCH_CACHE = new Map();
+const BILI_OFFICIAL_MID = '3546622923377024'; // 星布谷地官方 B 站账号（企业认证）
+const BILI_KEY_TABLE = [46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52];
+const BILI_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+  Referer: 'https://www.bilibili.com/',
+  Origin: 'https://www.bilibili.com',
+};
+let biliCookie = '';
+let biliMixinKey = '';
+let biliReadyAt = 0;
+async function biliJson(url, extraHeaders = {}) {
+  // Origin 头会触发 B 站空间接口的风控（-352），仅在未显式覆盖时携带
+  const headers = { ...BILI_HEADERS, ...extraHeaders, ...(biliCookie ? { Cookie: biliCookie } : {}) };
+  if (extraHeaders.Referer && !extraHeaders.Origin) delete headers.Origin;
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+// Electron 主进程的 fetch（Chromium 网络栈）会被 B 站空间接口风控识别，
+// 空间请求改走 Node 原生 https（与独立 Node 进程一致，可通过风控校验）
+function biliHttpsJson(url, headers) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      headers,
+      timeout: 12000,
+    }, (res) => {
+      if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 400)) {
+        res.resume();
+        reject(new Error(`HTTP ${res.statusCode}`));
+        return;
+      }
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+        catch (e) { reject(new Error('JSON 解析失败')); }
+      });
+    });
+    req.on('timeout', () => { req.destroy(new Error('请求超时')); });
+    req.on('error', reject);
+  });
+}
+// 空间接口反风控参数（B 站要求 dm_* 一并参与 wbi 签名）
+const BILI_DM_PARAMS = {
+  dm_cover_img_str: 'V2ViR0wgMS4wIChPcGVuR0wgRXMgMy4wIHNpbXBsZSBkZWJ1ZyBzaGFkZXJzKQo=',
+  dm_img_inter: '{"ds":[],"wh":0,"ofst":0,"hit":0,"gd":""}',
+  dm_img_list: '[]',
+  dm_img_str: 'V2ViR0wgMS4wIChPcGVuR0wgRXMgMy4wIHNpbXBsZSBkZWJ1ZyBzaGFkZXJzKQo=',
+};
+async function biliEnsure() {
+  if (biliCookie && biliMixinKey && Date.now() - biliReadyAt < 6 * 3600 * 1000) return;
+  const spi = await biliJson('https://api.bilibili.com/x/frontend/finger/spi');
+  if (!spi?.data?.b_3) throw new Error('buvid 获取失败');
+  biliCookie = `buvid3=${spi.data.b_3}; buvid4=${spi.data.b_4}`;
+  const nav = await biliJson('https://api.bilibili.com/x/web-interface/nav');
+  const w = nav?.data?.wbi_img || {};
+  const keyOf = (u) => String(u || '').split('/').pop().split('.')[0];
+  const raw = keyOf(w.img_url) + keyOf(w.sub_url);
+  if (raw.length < 64) throw new Error('wbi key 获取失败');
+  biliMixinKey = BILI_KEY_TABLE.map((i) => raw[i]).join('').slice(0, 32);
+  biliReadyAt = Date.now();
+}
+
+// 星布谷地官方 B 站账号（企业认证）昵称：空间接口被风控时，用搜索结果按作者精确过滤兜底
+const BILI_OFFICIAL_NAME = '星布谷地';
+
+// wbi 签名的 B 站视频检索：支持排序/时长/日期范围（与 B 站搜索筛选一致），统一做星布谷地相关过滤
+async function biliSearchVideos({ keyword, page = 1, order = '', duration = '', pubtimeBegin = 0, pubtimeEnd = 0 }) {
+  await biliEnsure();
+  const params = { keyword, page, search_type: 'video', wts: Math.floor(Date.now() / 1000) };
+  if (order && order !== 'totalrank') params.order = order;
+  if (duration && duration !== '0') params.duration = duration;
+  if (pubtimeBegin > 0) params.pubtime_begin_s = pubtimeBegin;
+  if (pubtimeEnd > 0) params.pubtime_end_s = pubtimeEnd;
+  const qs = Object.keys(params).sort()
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]).replace(/[!'()*]/g, ''))}`)
+    .join('&');
+  const w_rid = crypto.createHash('md5').update(qs + biliMixinKey, 'utf8').digest('hex');
+  const json = await biliJson(`https://api.bilibili.com/x/web-interface/search/type?${qs}&w_rid=${w_rid}`);
+  if (json.code !== 0) throw new Error(json.message || `code ${json.code}`);
+  const strip = (s) => String(s || '').replace(/<[^>]+>/g, '');
+  const relevant = /星布谷地|布谷|xbgd/i;
+  return (Array.isArray(json.data?.result) ? json.data.result : [])
+    .filter((v) => relevant.test(strip(v.title)) || relevant.test(v.description || '') || relevant.test(String(v.tag || '')))
+    .slice(0, 30)
+    .map((v) => ({
+      bvid: v.bvid || '',
+      mid: String(v.mid || ''),
+      title: strip(v.title),
+      author: v.author || '',
+      play: v.play,
+      duration: v.duration || '',
+      pic: String(v.pic || '').replace(/^http:/, 'https:'),
+      pubdate: v.pubdate,
+      desc: strip(v.description || '').slice(0, 500),
+    }));
+}
+
+// 官方投稿兜底：空间接口（-352/412 风控）失败时，按官方账号昵称从搜索结果精确过滤
+async function biliOfficialViaSearch() {
+  const merged = [];
+  const seen = new Set();
+  for (const page of [1, 2]) {
+    try {
+      const items = await biliSearchVideos({ keyword: '星布谷地', page, order: 'pubdate' });
+      for (const it of items) {
+        if (!it.bvid || seen.has(it.bvid)) continue;
+        if (it.author !== BILI_OFFICIAL_NAME) continue;
+        seen.add(it.bvid);
+        merged.push(it);
+      }
+    } catch (err) {
+      if (page === 1) throw err;
+      break;
+    }
+  }
+  return merged;
+}
 
 function loadUpdatePrefs() {
   try {
@@ -411,6 +542,9 @@ function loadState() {
     expandPrefer = s.expandPrefer === 'app' ? 'app' : 'pinned';
     if (typeof s.floatingShortcut === 'string' && s.floatingShortcut.trim()) floatingShortcut = s.floatingShortcut.trim();
     if (s.searchBounds && typeof s.searchBounds === 'object') searchBounds = s.searchBounds;
+    phoneMode = Boolean(s.phoneMode);
+    if (s.prePhoneBounds && typeof s.prePhoneBounds === 'object') prePhoneBounds = s.prePhoneBounds;
+    if (typeof s.prePhoneTopmost === 'boolean') prePhoneTopmost = s.prePhoneTopmost;
     return s;
   } catch {
     return {};
@@ -418,9 +552,14 @@ function loadState() {
 }
 
 function writeState() {
-  const data = { mode: currentMode, topmost, opacity, expandPrefer, floatingShortcut };
+  const data = { mode: currentMode, topmost, opacity, expandPrefer, floatingShortcut, phoneMode };
+  if (phoneMode) {
+    if (prePhoneBounds) data.prePhoneBounds = prePhoneBounds;
+    if (typeof prePhoneTopmost === 'boolean') data.prePhoneTopmost = prePhoneTopmost;
+  }
   if (floatingWin && !floatingWin.isDestroyed()) data.floatingBounds = floatingWin.getBounds();
-  if (desktopWin && !desktopWin.isDestroyed()) data.desktopBounds = desktopWin.getBounds();
+  if (phoneMode && prePhoneBounds) data.desktopBounds = prePhoneBounds;
+  else if (desktopWin && !desktopWin.isDestroyed()) data.desktopBounds = desktopWin.getBounds();
   if (searchWin && !searchWin.isDestroyed()) searchBounds = searchWin.getBounds();
   if (searchBounds) data.searchBounds = searchBounds;
   try { fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 2)); } catch { /* ignore */ }
@@ -444,7 +583,8 @@ function startServer(root) {
         try { target = new URL(new URL(req.url, 'http://127.0.0.1').searchParams.get('url') || ''); } catch { target = null; }
         const allowed = target && target.protocol === 'https:'
           && (target.hostname === 'xbgd.sanha2333.cn' || target.hostname.endsWith('.xbgd.sanha2333.cn')
-            || target.hostname === 'xbgdtool.com' || target.hostname.endsWith('.xbgdtool.com'));
+            || target.hostname === 'xbgdtool.com' || target.hostname.endsWith('.xbgdtool.com')
+            || target.hostname === 'starnook.ccslemon.com' || target.hostname.endsWith('.starnook.ccslemon.com'));
         if (!allowed) {
           res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('proxy target not allowed');
@@ -484,6 +624,50 @@ function startServer(root) {
         });
         return;
       }
+      // 服装试穿 3D 视图同源反代：仅代理 starnook.ccslemon.com，注入精简样式与同步桥
+      if (req.method === 'GET' && reqPath.startsWith('/sn/')) {
+        const suffix = reqPath.slice(3) + (new URL(req.url, 'http://127.0.0.1').search || '');
+        let target;
+        try { target = new URL(suffix, 'https://starnook.ccslemon.com/'); } catch { target = null; }
+        if (!target || target.hostname !== 'starnook.ccslemon.com') {
+          res.writeHead(403); res.end('Forbidden'); return;
+        }
+        const upstream = https.request(target, {
+          method: 'GET',
+          headers: {
+            Accept: '*/*',
+            'Accept-Language': 'zh-CN,zh;q=0.9',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 BoogoToolbox',
+          },
+          timeout: 20000,
+        }, (u) => {
+          const chunks = [];
+          let size = 0;
+          u.on('data', (c) => {
+            size += c.length;
+            if (size > 40 * 1024 * 1024) { upstream.destroy(); return; }
+            chunks.push(c);
+          });
+          u.on('end', () => {
+            const buf = Buffer.concat(chunks);
+            const ct = u.headers['content-type'] || 'application/octet-stream';
+            const isHtml = /text\/html/i.test(ct);
+            res.writeHead(u.statusCode || 502, {
+              'Content-Type': isHtml ? 'text/html; charset=utf-8' : ct,
+              'Cache-Control': 'no-cache',
+              'Access-Control-Allow-Origin': '*',
+            });
+            res.end(isHtml ? injectEmbedHead(buf.toString('utf8')) : buf);
+          });
+        });
+        upstream.on('timeout', () => upstream.destroy(new Error('upstream timeout')));
+        upstream.on('error', () => {
+          if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('upstream error');
+        });
+        upstream.end();
+        return;
+      }
       const full = nodePath.resolve(root, '.' + reqPath);
       if (full !== root && !full.startsWith(root + nodePath.sep)) {
         res.writeHead(403); res.end('Forbidden'); return;
@@ -496,6 +680,54 @@ function startServer(root) {
         });
         res.end(data);
       });
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}`));
+  });
+}
+
+// 服装试穿 3D 视图独立本地端口反代：完整保留 /fitting 路径以匹配原站 SPA 路由，
+// 同时剥离 X-Frame-Options/CSP 并注入精简样式与 postMessage 同步桥
+function startFittingServer() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      if (req.method !== 'GET') { res.writeHead(405); res.end('Method Not Allowed'); return; }
+      let target;
+      try {
+        target = new URL(req.url, 'https://starnook.ccslemon.com/');
+      } catch { res.writeHead(400); res.end('Bad request'); return; }
+      if (target.hostname !== 'starnook.ccslemon.com') { res.writeHead(403); res.end('Forbidden'); return; }
+      const upstream = https.request(target, {
+        method: 'GET',
+        headers: {
+          Accept: '*/*',
+          'Accept-Language': 'zh-CN,zh;q=0.9',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 BoogoToolbox',
+        },
+        timeout: 25000,
+      }, (u) => {
+        const chunks = [];
+        let size = 0;
+        u.on('data', (c) => {
+          size += c.length;
+          if (size > 60 * 1024 * 1024) { upstream.destroy(); return; }
+          chunks.push(c);
+        });
+        u.on('end', () => {
+          const buf = Buffer.concat(chunks);
+          const ct = u.headers['content-type'] || 'application/octet-stream';
+          const isHtml = /text\/html/i.test(ct);
+          const headers = { 'Content-Type': isHtml ? 'text/html; charset=utf-8' : ct, 'Cache-Control': 'no-cache' };
+          res.writeHead(u.statusCode || 502, headers);
+          res.end(isHtml ? injectEmbedHead(buf.toString('utf8')) : buf);
+        });
+      });
+      upstream.on('timeout', () => upstream.destroy(new Error('upstream timeout')));
+      upstream.on('error', () => {
+        if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('upstream error');
+      });
+      upstream.end();
     });
     server.on('error', reject);
     server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}`));
@@ -585,6 +817,10 @@ function notifyRenderers(channel, value) {
   }
 }
 
+// 顶部四个胶囊（首页 / 星谷社区 / 星谷交易 / 布谷图鉴）总边界宽度约 460px；
+// 窗口最小宽度取 900px，确保胶囊轨道始终不挤压、不换行
+const DESKTOP_MIN_WIDTH = 900;
+
 function createDesktopWindow(state) {
   const bounds = state.desktopBounds || {};
   desktopWin = new BrowserWindow({
@@ -592,7 +828,7 @@ function createDesktopWindow(state) {
     height: bounds.height || 820,
     x: bounds.x,
     y: bounds.y,
-    minWidth: 900,
+    minWidth: DESKTOP_MIN_WIDTH,
     minHeight: 600,
     title: '布谷工具箱',
     frame: false,
@@ -604,10 +840,17 @@ function createDesktopWindow(state) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      additionalArguments: fittingServerUrl ? [`--fitting-origin=${fittingServerUrl}`] : [],
     },
   });
   bindWindow(desktopWin);
   desktopWin.loadURL(`${serverUrl}/index.html`);
+  desktopWin.webContents.on('did-finish-load', () => {
+    if (desktopWin && !desktopWin.isDestroyed()) {
+      desktopWin.webContents.send('mode-changed', 'desktop');
+      desktopWin.webContents.send('phone-mode-changed', phoneMode);
+    }
+  });
   desktopWin.on('close', saveState);
   desktopWin.on('resized', saveState);
   desktopWin.on('moved', saveState);
@@ -654,6 +897,7 @@ function createFloatingWindow(state) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      additionalArguments: fittingServerUrl ? [`--fitting-origin=${fittingServerUrl}`] : [],
     },
   });
   // Windows: screen-saver 级可保持在全屏窗口（含窗口化全屏游戏）之上
@@ -679,22 +923,134 @@ function createFloatingWindow(state) {
   return floatingWin;
 }
 
-function switchMode(mode) {
-  if (mode !== 'desktop' && mode !== 'floating') return currentMode;
-  if (mode === 'floating') {
-    if (desktopWin && !desktopWin.isDestroyed()) desktopWin.hide();
-    if (!floatingWin || floatingWin.isDestroyed()) createFloatingWindow(loadState());
-    floatingWin.show();
-    floatingWin.setAlwaysOnTop(topmost, 'screen-saver');
-    floatingWin.focus();
+// ===== 手机模式：紧凑置顶悬浮窗 + 非线性弹性窗口过渡 =====
+function phoneFloatingBounds() {
+  const display = screenWorkArea();
+  const w = Math.min(440, Math.max(360, display.width - 48));
+  const h = Math.min(820, Math.max(560, display.height - 48));
+  return {
+    x: Math.round(display.x + display.width - w - Math.min(40, display.width * 0.04)),
+    y: Math.round(display.y + Math.max(16, (display.height - h) / 2)),
+    width: w,
+    height: h,
+  };
+}
+
+function desktopRestoreBounds() {
+  const display = screenWorkArea();
+  const b = prePhoneBounds && typeof prePhoneBounds === 'object' ? prePhoneBounds : { width: 1280, height: 820 };
+  const w = Math.min(Math.max(Number(b.width) || 1280, DESKTOP_MIN_WIDTH), display.width);
+  const h = Math.min(Math.max(Number(b.height) || 820, 600), display.height);
+  const x = typeof b.x === 'number' ? Math.min(Math.max(b.x, display.x), display.x + display.width - w) : display.x + Math.round((display.width - w) / 2);
+  const y = typeof b.y === 'number' ? Math.min(Math.max(b.y, display.y), display.y + display.height - h) : display.y + Math.round((display.height - h) / 2);
+  return { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
+}
+
+// 带轻微超调与回弹的非线性缓动：比原先更克制，避免大窗口缩放时的过冲抖动
+function easeOutSpring(t) {
+  const c1 = 1.15, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+// 使用逐帧 setTimeout 链（避免 setInterval 与 Windows DWM 偶发重入叠加），
+// 只在边界确实变化时调用 setBounds，减少窗口动画期间的 IPC / 重排压力
+function animateWindowBounds(win, target, duration = 380, onDone = null) {
+  if (!win || win.isDestroyed()) return;
+  if (boundsAnimTimer) { clearTimeout(boundsAnimTimer); boundsAnimTimer = null; }
+  const token = ++boundsAnimToken;
+  const from = win.getBounds();
+  const start = Date.now();
+  let last = null;
+  const step = () => {
+    if (token !== boundsAnimToken || !win || win.isDestroyed()) { boundsAnimTimer = null; return; }
+    const t = Math.min(1, (Date.now() - start) / duration);
+    const k = easeOutSpring(t);
+    const blend = (a, b) => Math.round(a + (b - a) * k);
+    const next = t >= 1 ? target : {
+      x: blend(from.x, target.x),
+      y: blend(from.y, target.y),
+      width: Math.max(320, blend(from.width, target.width)),
+      height: Math.max(480, blend(from.height, target.height)),
+    };
+    if (!last || last.x !== next.x || last.y !== next.y || last.width !== next.width || last.height !== next.height) {
+      try { win.setBounds(next); last = next; } catch { /* 窗口正在关闭 */ }
+    }
+    if (t >= 1) {
+      boundsAnimTimer = null;
+      try { onDone?.(); } catch { /* ignore */ }
+      return;
+    }
+    boundsAnimTimer = setTimeout(step, 16);
+  };
+  step();
+}
+
+function applyPhoneWindowShape(win, on, { immediate = false } = {}) {
+  if (!win || win.isDestroyed()) return;
+  if (on) {
+    win.setMinimumSize(360, 520);
+    win.setMaximizable(false);
+    win.setResizable(false);
+    win.setAlwaysOnTop(true, 'screen-saver');
+    try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* ignore */ }
+    const target = phoneFloatingBounds();
+    if (immediate) win.setBounds(target);
+    else animateWindowBounds(win, target);
   } else {
+    const target = desktopRestoreBounds();
+    // 先放宽最小宽度再播放缩放动画，动画结束后恢复桌面最小宽度，避免起步瞬间从 440 跳到 900
+    win.setMinimumSize(Math.min(360, target.width), 520);
+    win.setMaximizable(true);
+    win.setResizable(true);
+    win.setAlwaysOnTop(topmost);
+    try { win.setVisibleOnAllWorkspaces(false); } catch { /* ignore */ }
+    const finish = () => { if (win && !win.isDestroyed()) win.setMinimumSize(DESKTOP_MIN_WIDTH, 600); };
+    if (immediate) { win.setBounds(target); finish(); }
+    else animateWindowBounds(win, target, 380, finish);
+  }
+}
+
+function setPhoneMode(on, { silent = false, animate = true } = {}) {
+  const next = Boolean(on);
+  if (next && !phoneMode) {
+    prePhoneBounds = desktopWin && !desktopWin.isDestroyed() ? desktopWin.getBounds() : null;
+    prePhoneTopmost = topmost;
+  }
+  phoneMode = next;
+  topmost = phoneMode ? true : (typeof prePhoneTopmost === 'boolean' ? prePhoneTopmost : topmost);
+  if (phoneMode) {
+    if (searchWin && !searchWin.isDestroyed()) searchWin.hide();
     if (floatingWin && !floatingWin.isDestroyed()) floatingWin.hide();
     if (!desktopWin || desktopWin.isDestroyed()) createDesktopWindow(loadState());
     desktopWin.show();
     desktopWin.focus();
+    applyPhoneWindowShape(desktopWin, true, { immediate: !animate });
+  } else {
+    applyPhoneWindowShape(desktopWin, false, { immediate: !animate });
   }
-  currentMode = mode;
-  notifyRenderers('mode-changed', mode);
+  if (!silent) {
+    notifyRenderers('phone-mode-changed', phoneMode);
+    notifyRenderers('topmost-changed', topmost);
+  }
+  saveState();
+  updateTrayMenu();
+  return phoneMode;
+}
+
+function switchMode(mode) {
+  if (mode === 'floating') {
+    // 兼容旧调用：原大悬浮窗已由手机模式替代
+    setPhoneMode(true);
+    mode = 'desktop';
+  }
+  if (mode !== 'desktop') return currentMode;
+  if (floatingWin && !floatingWin.isDestroyed()) floatingWin.hide();
+  if (searchWin && !searchWin.isDestroyed()) searchWin.hide();
+  if (!desktopWin || desktopWin.isDestroyed()) createDesktopWindow(loadState());
+  desktopWin.show();
+  desktopWin.focus();
+  currentMode = 'desktop';
+  notifyRenderers('mode-changed', 'desktop');
   saveState();
   updateTrayMenu();
   return currentMode;
@@ -702,8 +1058,18 @@ function switchMode(mode) {
 
 function setTopmost(flag) {
   topmost = Boolean(flag);
-  if (currentMode !== 'floating' && topmost) switchMode('floating');
-  if (floatingWin && !floatingWin.isDestroyed()) floatingWin.setAlwaysOnTop(topmost, 'screen-saver');
+  // 置顶只作用于当前模式的窗口：桌面模式置顶桌面窗口，悬浮模式置顶悬浮窗；
+  // 不再因开启置顶而切换到悬浮窗（否则桌面窗口点击图钉会“最小化/消失”）。
+  if (currentMode === 'floating') {
+    if (floatingWin && !floatingWin.isDestroyed()) floatingWin.setAlwaysOnTop(topmost, 'screen-saver');
+  } else if (desktopWin && !desktopWin.isDestroyed()) {
+    if (phoneMode) {
+      desktopWin.setAlwaysOnTop(topmost, 'screen-saver');
+      try { desktopWin.setVisibleOnAllWorkspaces(topmost, { visibleOnFullScreen: true }); } catch { /* ignore */ }
+    } else {
+      desktopWin.setAlwaysOnTop(topmost);
+    }
+  }
   notifyRenderers('topmost-changed', topmost);
   saveState();
   updateTrayMenu();
@@ -743,7 +1109,7 @@ function createSearchWindow() {
     backgroundColor: '#00000000',
     alwaysOnTop: true,
     resizable: false,
-    movable: false,
+    movable: true,
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
@@ -756,6 +1122,7 @@ function createSearchWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      additionalArguments: fittingServerUrl ? [`--fitting-origin=${fittingServerUrl}`] : [],
     },
   });
   searchWin.setAlwaysOnTop(true, 'screen-saver');
@@ -772,6 +1139,9 @@ function createSearchWindow() {
 }
 
 function showFloatingSearch() {
+  // 点击/呼出悬浮搜索框时自动隐藏软件窗口
+  if (desktopWin && !desktopWin.isDestroyed()) desktopWin.hide();
+  if (floatingWin && !floatingWin.isDestroyed()) floatingWin.hide();
   if (!searchWin || searchWin.isDestroyed()) createSearchWindow();
   else { searchWin.show(); searchWin.focus(); }
   if (searchWin && !searchWin.isDestroyed()) {
@@ -788,43 +1158,28 @@ function navigateWindow(win, hash) {
   else send();
 }
 
-// 放大化：默认打开锁定置顶悬浮窗；可在设置中改为优先打开正常软件页面
+// 悬浮搜索框「放大」：进入手机模式（取代原大悬浮窗），点击电脑模式切回软件原 UI
 function expandFloating(hash) {
   const target = hash && /^#/.test(hash) ? hash : '#home';
   if (searchWin && !searchWin.isDestroyed()) searchWin.hide();
-  if (expandPrefer === 'app') {
-    if (floatingWin && !floatingWin.isDestroyed()) floatingWin.hide();
-    if (!desktopWin || desktopWin.isDestroyed()) createDesktopWindow(loadState());
-    currentMode = 'desktop';
-    desktopWin.show();
-    desktopWin.focus();
-    navigateWindow(desktopWin, target);
-    notifyRenderers('mode-changed', 'desktop');
-    saveState();
-    updateTrayMenu();
-    return 'app';
-  }
-  if (desktopWin && !desktopWin.isDestroyed()) desktopWin.hide();
-  if (!floatingWin || floatingWin.isDestroyed()) createFloatingWindow(loadState());
-  topmost = true;
-  floatingWin.setAlwaysOnTop(true, 'screen-saver');
-  floatingWin.show();
-  floatingWin.focus();
-  currentMode = 'floating';
-  navigateWindow(floatingWin, target);
-  notifyRenderers('mode-changed', 'floating');
-  notifyRenderers('topmost-changed', true);
+  if (floatingWin && !floatingWin.isDestroyed()) floatingWin.hide();
+  if (!desktopWin || desktopWin.isDestroyed()) createDesktopWindow(loadState());
+  currentMode = 'desktop';
+  setPhoneMode(true);
+  desktopWin.show();
+  desktopWin.focus();
+  navigateWindow(desktopWin, target);
+  notifyRenderers('mode-changed', 'desktop');
   saveState();
   updateTrayMenu();
-  return 'floating';
+  return 'phone';
 }
 
 function collapseFloatingToSearch() {
   if (floatingWin && !floatingWin.isDestroyed()) floatingWin.hide();
-  if (currentMode === 'floating') {
-    currentMode = 'desktop';
-    notifyRenderers('mode-changed', 'desktop');
-  }
+  if (desktopWin && !desktopWin.isDestroyed()) desktopWin.hide();
+  currentMode = 'desktop';
+  notifyRenderers('mode-changed', 'desktop');
   showFloatingSearch();
   saveState();
   updateTrayMenu();
@@ -833,11 +1188,123 @@ function collapseFloatingToSearch() {
 
 function closeFloatingSearch() {
   if (searchWin && !searchWin.isDestroyed()) searchWin.hide();
-  const desktopVisible = desktopWin && !desktopWin.isDestroyed() && desktopWin.isVisible();
-  const floatingVisible = floatingWin && !floatingWin.isDestroyed() && floatingWin.isVisible();
-  if (!desktopVisible && !floatingVisible) switchMode('desktop');
+  if (floatingWin && !floatingWin.isDestroyed()) floatingWin.hide();
+  if (!desktopWin || desktopWin.isDestroyed()) createDesktopWindow(loadState());
+  currentMode = 'desktop';
+  desktopWin.show();
+  desktopWin.focus();
+  notifyRenderers('mode-changed', 'desktop');
   saveState();
+  updateTrayMenu();
   return true;
+}
+
+// ---------------- 启动星布谷地游戏：首次自动扫描 + 手动指定 exe ----------------
+function readGamePath() {
+  try {
+    const d = JSON.parse(fs.readFileSync(GAME_PATH_FILE, 'utf8'));
+    const p = typeof d?.path === 'string' ? d.path : '';
+    return p && fs.existsSync(p) ? p : '';
+  } catch { return ''; }
+}
+function writeGamePath(p) {
+  try { fs.writeFileSync(GAME_PATH_FILE, JSON.stringify({ path: p || '', updatedAt: Date.now() }, null, 2), 'utf8'); } catch { /* ignore */ }
+}
+function emitGameStatus(payload) {
+  for (const win of [desktopWin, floatingWin, searchWin]) {
+    if (win && !win.isDestroyed()) win.webContents.send('game:status', payload);
+  }
+}
+// 官网与公告大版本更新检测（需要官方启动器更新的版本）
+gameUpdate.init({
+  getGamePath: readGamePath,
+  send: (channel, payload) => {
+    for (const win of [desktopWin, floatingWin, searchWin]) {
+      if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+    }
+  },
+  stateFile: nodePath.join(app.getPath('userData'), 'game-update.json'),
+});
+async function scanGamePath({ force = false } = {}) {
+  const saved = readGamePath();
+  if (saved && !force) { emitGameStatus({ found: true, path: saved, scanned: false }); return saved; }
+  const driveRoots = ['C:/', 'D:/', 'E:/'].filter((d) => { try { return fs.existsSync(d); } catch { return false; } });
+  for (const dr of driveRoots) {
+    for (const rel of [
+      '111AAAGAMES/miHoYo Launcher/games/PetitPlanet Game/PetitPlanet.exe',
+      'miHoYo Launcher/games/PetitPlanet Game/PetitPlanet.exe',
+      'Games/PetitPlanet Game/PetitPlanet.exe',
+    ]) {
+      const p = nodePath.join(dr, rel);
+      if (fs.existsSync(p)) { writeGamePath(p); emitGameStatus({ found: true, path: p, scanned: true }); return p; }
+    }
+  }
+  const skip = new Set([
+    'windows', 'programdata', '$recycle.bin', 'system volume information', 'appdata', 'node_modules',
+    '.git', '.workbuddy', 'temp', 'windowsapps', 'wudownloadcache', 'deliveryoptimization', 'persistent',
+  ]);
+  const roots = [];
+  const push = (p) => { if (p && !roots.includes(p) && fs.existsSync(p)) roots.push(p); };
+  for (const dr of driveRoots) push(nodePath.join(dr, '111AAAGAMES'));
+  for (const dr of driveRoots) push(nodePath.join(dr, '1游戏++'));
+  for (const dr of driveRoots) push(nodePath.join(dr, 'Program Files'));
+  for (const dr of driveRoots) push(nodePath.join(dr, 'Program Files (x86)'));
+  for (const dr of driveRoots) push(nodePath.join(dr, 'steam'));
+  for (const dr of driveRoots) push(nodePath.join(dr, 'WeGameApps'));
+  for (const dr of driveRoots) push(dr);
+  const started = Date.now();
+  const queue = roots.map((dir) => ({ dir, depth: 0 }));
+  const seen = new Set();
+  let found = '';
+  while (queue.length && Date.now() - started < 6500) {
+    const { dir, depth } = queue.shift();
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    let names;
+    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const ent of names) {
+      const full = nodePath.join(dir, ent.name);
+      if (ent.isFile() && /^petitplanet\.exe$/i.test(ent.name)) { found = full; break; }
+      if (ent.isFile() && /星布谷地/i.test(dir) && /\.exe$/i.test(ent.name) && !/uninstall/i.test(ent.name)) { found = full; break; }
+    }
+    if (found) break;
+    if (depth >= 4) continue;
+    for (const ent of names) {
+      if (!ent.isDirectory() || skip.has(ent.name.toLowerCase())) continue;
+      queue.push({ dir: nodePath.join(dir, ent.name), depth: depth + 1 });
+    }
+  }
+  if (found) { writeGamePath(found); emitGameStatus({ found: true, path: found, scanned: true }); return found; }
+  emitGameStatus({ found: false, path: '', scanned: true });
+  return '';
+}
+async function chooseGamePath() {
+  const res = await dialog.showOpenDialog({
+    title: '选择星布谷地游戏 exe',
+    properties: ['openFile'],
+    filters: [{ name: '可执行文件', extensions: ['exe'] }],
+  });
+  if (res.canceled || !res.filePaths?.length) return '';
+  const p = res.filePaths[0];
+  writeGamePath(p);
+  emitGameStatus({ found: true, path: p, chosen: true });
+  return p;
+}
+function launchGame() {
+  const exe = readGamePath();
+  if (!exe) {
+    emitGameStatus({ found: false, path: '', launched: false, error: '未找到游戏路径' });
+    return { ok: false, error: '未找到星布谷地游戏路径' };
+  }
+  try {
+    const child = spawn(exe, [], { cwd: nodePath.dirname(exe), detached: true, stdio: 'ignore', windowsHide: false });
+    child.unref();
+    emitGameStatus({ found: true, path: exe, launched: true });
+    return { ok: true, path: exe };
+  } catch (err) {
+    emitGameStatus({ found: true, path: exe, launched: false, error: String(err?.message || err) });
+    return { ok: false, error: String(err?.message || err) };
+  }
 }
 
 function registerFloatingShortcut(accel) {
@@ -866,9 +1333,9 @@ function updateTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     updateItem,
     { type: 'separator' },
-    { label: '显示桌面窗口', click: () => switchMode('desktop') },
+    { label: '显示桌面窗口', click: () => { setPhoneMode(false); switchMode('desktop'); } },
     { label: `打开悬浮搜索框（${floatingShortcut}）`, click: () => showFloatingSearch() },
-    { label: '开启锁定置顶悬浮窗', click: () => expandFloating('#home') },
+    { label: phoneMode ? '切回电脑模式' : '切换到手机模式', click: () => setPhoneMode(!phoneMode) },
     { type: 'separator' },
     { label: topmost ? '取消悬浮窗置顶' : '固定悬浮窗在最上层', click: () => setTopmost(!topmost) },
     { label: `透明度 ${Math.round(opacity * 100)}%（每档 +10%）`, click: () => setWindowOpacity(opacity >= 1 ? 0.6 : Math.min(1, opacity + 0.1)) },
@@ -882,7 +1349,7 @@ function createTray() {
   const img = nativeImage.createFromPath(iconPath);
   tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img);
   tray.setToolTip(`布谷工具箱 · ${floatingShortcut} 呼出悬浮搜索框`);
-  tray.on('double-click', () => switchMode(currentMode === 'floating' ? 'desktop' : 'floating'));
+  tray.on('double-click', () => { setPhoneMode(!phoneMode); switchMode('desktop'); });
   updateTrayMenu();
 }
 
@@ -922,6 +1389,124 @@ function registerIpc() {
       return { items: [], total: 0, error: err.message };
     }
   });
+  // ===== 视频区：B 站公开视频元数据检索（合规范围） =====
+  // 仅检索星布谷地相关公开元数据（标题/封面/UP主/时长），播放走 B 站官方授权嵌入播放器；
+  // 不下载、不存储、不分发任何视频内容。签名与 Cookie 全部在主进程完成，带缓存与频控。
+  ipcMain.handle('video:search', async (_, rawQuery, rawPage, rawOpts) => {
+    const userQ = String(rawQuery || '').trim().slice(0, 40);
+    const page = Math.min(5, Math.max(1, Number(rawPage) || 1));
+    const opts = rawOpts && typeof rawOpts === 'object' ? rawOpts : {};
+    const order = String(opts.order || '').slice(0, 12);
+    const duration = String(opts.duration || '').slice(0, 3);
+    const pubtimeBegin = Math.max(0, Number(opts.pubtimeBegin) || 0);
+    const pubtimeEnd = Math.max(0, Number(opts.pubtimeEnd) || 0);
+    const keyword = (opts.forcePrefix === false || userQ.includes('星布谷地') ? userQ : `星布谷地 ${userQ}`.trim()).slice(0, 60);
+    const key = `${keyword}|${page}|${order}|${duration}|${pubtimeBegin}|${pubtimeEnd}`;
+    const hit = BILI_SEARCH_CACHE.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.data;
+    try {
+      const items = await biliSearchVideos({ keyword, page, order, duration, pubtimeBegin, pubtimeEnd });
+      const data = { items, total: items.length };
+      if (BILI_SEARCH_CACHE.size > 120) BILI_SEARCH_CACHE.delete(BILI_SEARCH_CACHE.keys().next().value);
+      BILI_SEARCH_CACHE.set(key, { at: Date.now(), data });
+      return data;
+    } catch (err) {
+      console.warn('[desktop] B 站视频检索失败:', err.message);
+      return { items: [], total: 0, error: err.message };
+    }
+  });
+  // UP 主投稿：拉取指定 mid（默认官方账号）的投稿列表；空间接口被风控时退化为搜索按作者名过滤
+  ipcMain.handle('video:space', async (_, rawPage, rawMid, rawName) => {
+    const page = Math.min(5, Math.max(1, Number(rawPage) || 1));
+    const mid = String(rawMid || BILI_OFFICIAL_MID).replace(/[^0-9]/g, '').slice(0, 20) || BILI_OFFICIAL_MID;
+    const upName = String(rawName || '').trim().slice(0, 40);
+    const isOfficial = mid === BILI_OFFICIAL_MID;
+    const key = `space|${mid}|${page}`;
+    const hit = BILI_SEARCH_CACHE.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.data;
+    const fetchSpace = async () => {
+      await biliEnsure();
+      const params = {
+        ...BILI_DM_PARAMS,
+        mid, order: 'pubdate', pn: page, ps: 30, tid: 0,
+        wts: Math.floor(Date.now() / 1000),
+      };
+      const qs = Object.keys(params).sort()
+        .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]).replace(/[!'()*]/g, ''))}`)
+        .join('&');
+      const w_rid = crypto.createHash('md5').update(qs + biliMixinKey, 'utf8').digest('hex');
+      return biliHttpsJson(
+        `https://api.bilibili.com/x/space/wbi/arc/search?${qs}&w_rid=${w_rid}`,
+        {
+          'User-Agent': BILI_HEADERS['User-Agent'],
+          Referer: `https://space.bilibili.com/${mid}/`,
+          Accept: 'application/json',
+          ...(biliCookie ? { Cookie: biliCookie } : {}),
+        },
+      );
+    };
+    try {
+      let items = [];
+      try {
+        let json;
+        try {
+          json = await fetchSpace();
+        } catch (firstErr) {
+          // 412/-352 多为当前 buvid 被空间接口风控标记：清空会话换新 buvid 后重试一次
+          console.warn('[desktop] UP 主投稿首次拉取失败，重置 buvid 重试:', firstErr.message);
+          biliCookie = ''; biliMixinKey = ''; biliReadyAt = 0;
+          json = await fetchSpace();
+        }
+        if (json.code !== 0) throw new Error(json.message || `code ${json.code}`);
+        const strip = (s) => String(s || '').replace(/<[^>]+>/g, '');
+        const list = json.data?.list?.vlist || [];
+        items = list.map((v) => ({
+          bvid: v.bvid || '',
+          mid: String(v.mid || mid),
+          title: strip(v.title),
+          author: v.author || upName || '星布谷地官方',
+          play: v.play,
+          duration: v.length || '',
+          pic: String(v.pic || '').replace(/^http:/, 'https:'),
+          pubdate: v.created,
+          desc: strip(v.description || '').slice(0, 500),
+        }));
+      } catch (spaceErr) {
+        // 空间接口被风控（-352/412）：退化为搜索接口按 UP 主昵称精确过滤
+        const filterName = isOfficial ? BILI_OFFICIAL_NAME : (upName || '');
+        console.warn('[desktop] 空间接口不可用，改用搜索兜底获取 UP 主投稿:', spaceErr.message);
+        if (!filterName) throw spaceErr;
+        const merged = [];
+        const seen = new Set();
+        for (const p of [1, 2]) {
+          try {
+            const found = await biliSearchVideos({ keyword: filterName, page: p, order: 'pubdate' });
+            for (const it of found) {
+              if (!it.bvid || seen.has(it.bvid)) continue;
+              if (it.author !== filterName) continue;
+              seen.add(it.bvid);
+              merged.push(it);
+            }
+          } catch (e2) {
+            if (p === 1) throw e2;
+            break;
+          }
+        }
+        items = merged;
+      }
+      const data = { items, total: items.length };
+      BILI_SEARCH_CACHE.set(key, { at: Date.now(), data });
+      return data;
+    } catch (err) {
+      console.warn('[desktop] UP 主投稿拉取失败:', err.message);
+      return { items: [], total: 0, error: err.message };
+    }
+  });
+  ipcMain.handle('clipboard:copy', (_, text) => {
+    const value = String(text || '');
+    if (!value) return false;    clipboard.writeText(value);
+    return true;
+  });
   ipcMain.handle('window:get-mode', () => currentMode);
   ipcMain.handle('window:switch-mode', (_, mode) => switchMode(mode));
   ipcMain.handle('window:get-topmost', () => topmost);
@@ -950,6 +1535,18 @@ function registerIpc() {
   ipcMain.handle('window:show-search', () => showFloatingSearch());
   ipcMain.handle('window:expand-floating', (_, hash) => expandFloating(hash || '#home'));
   ipcMain.handle('window:collapse-search', () => collapseFloatingToSearch());
+  ipcMain.handle('window:set-phone-mode', (_, on) => setPhoneMode(on));
+  ipcMain.handle('window:get-phone-mode', () => phoneMode);
+  ipcMain.handle('window:show-desktop', () => { setPhoneMode(false); return switchMode('desktop'); });
+  ipcMain.handle('game:init', async () => {
+    if (!gameScannedAtStartup) { gameScannedAtStartup = true; return await scanGamePath(); }
+    return readGamePath();
+  });
+  ipcMain.handle('game:get-path', () => readGamePath());
+  ipcMain.handle('game:scan', () => scanGamePath({ force: true }));
+  ipcMain.handle('game:choose-path', () => chooseGamePath());
+  ipcMain.handle('game:launch', () => launchGame());
+  gameUpdate.registerIpc(ipcMain);
 
   // 悬浮搜索框窗口专用 IPC
   ipcMain.handle('search:get-height', () => {
@@ -1077,8 +1674,13 @@ async function main() {
   loadUpdatePrefs();
   setupWikiEmbedSession();
   serverUrl = await startServer(APP_DIR);
+  fittingServerUrl = await startFittingServer();
   registerIpc();
   createDesktopWindow(state);
+  if (phoneMode && desktopWin && !desktopWin.isDestroyed()) {
+    topmost = true;
+    applyPhoneWindowShape(desktopWin, true, { immediate: true });
+  }
   if (SMOKE_TEST) {
     runSmokeTest(desktopWin);
     return;

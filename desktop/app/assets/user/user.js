@@ -5,8 +5,13 @@ import {
   esc, safeUrl, formatTime, toast, copyText,
 } from '../store.js';
 import { loadShopData, refreshLiveShop, buildSearchIndex, searchIndex, searchShopLive, highlight } from '../data.js';
-import { parseWikiRoute, renderWikiShell, mountWiki, searchWikiPages, WIKI_SEARCH_ENTRIES } from './wiki.js';
+import { parseWikiRoute, renderWikiShell, mountWiki, searchWikiPages, WIKI_SEARCH_ENTRIES, fetchWikiFileImages } from './wiki.js';
+import { renderVideoPage, mountVideoPage, bindVideoEvents, setVideoRoute, setVideoUpRoute, parkVideoView, mountHomeVideoStrip } from './video.js';
 import { loadBwikiHome } from './bwiki-home.js';
+import { mountSidePane, refreshSidePane, mountAutoSidePane, getAutoSidePrefs, applyAutoSidePrefs } from './side-pane.js';
+import { mountGameUpdateUi, updateSettingsHtml, handleGameUpdateClick } from './game-update-ui.js';
+import { mountMapPanZoom } from './map-panzoom.js';
+import { renderFittingShell, mountFitting } from './fitting.js';
 import { sanhaGetCached, publishShopItem, publishShopBatch, xbgdGetCached, xbgdImg } from './sanha-api.js';
 
 const state = {
@@ -46,26 +51,28 @@ const state = {
   floatSearchTier: 4,
   floatSearchHeightOverride: null,
   appVersion: '',
+  gamePath: '',
   bwiki: null,
   bwikiFailed: false,
+  sidePane: 'fixed', // 'fixed' | 'auto' | 'hide'
   homeNewsTab: '最新',
   tradeTab: 'gelian',
   tradeCrop: '',
   tradeSort: 'desc',
-  bpKind: 'bp',
-  bpPage: 1,
-  bpSort: 'latest',
-  bpQuery: '',
   mapZone: '',
   mapSel: 0,
   mapQuery: '',
+  mapItem: '',
   mutualTab: 'water',
   sanhaSeq: 0,
   heroIdx: 0,
+  lastHash: '',
+  backStack: [],
+  goingBack: false,
 };
 
 const SHOP_PREFS_KEY = 'xbgd-toolbox-shop-prefs-v1';
-const META_SECTIONS = ['search', 'settings', 'mutual', 'community', 'ranking', 'tools', 'blueprints', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'hub'];
+const META_SECTIONS = ['search', 'settings', 'mutual', 'community', 'ranking', 'tools', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'hub'];
 function loadShopPrefs() {
   try { return JSON.parse(localStorage.getItem(SHOP_PREFS_KEY) || '{}'); } catch { return {}; }
 }
@@ -81,67 +88,187 @@ function applyAppearance() {
   if (state.surface === 'frost') delete rootEl.dataset.surface; else rootEl.dataset.surface = state.surface;
   if (state.accent === 'cocoa') delete rootEl.dataset.accent; else rootEl.dataset.accent = state.accent;
 }
-// 容器变换转场：分区切换用 View Transitions 平滑过渡（安卓 WebView 上交叉淡出会透出白底闪屏，直接切页）
-function transitionRender(mutate) {
+// ===== 统一页面转场：旧页退出 + 新页进入，双端一致、节点移动不克隆、可随时打断 =====
+let pageTrans = null;
+let pageNavSeq = 0;
+function motionEnabled() {
   const rootEl = document.documentElement;
-  const reduced = rootEl.dataset.motionReduce === 'true' || rootEl.dataset.motionEnabled === 'false';
-  const isAndroid = rootEl.dataset.client === 'android' || Boolean(window.XbgdAndroid);
-  if (reduced || isAndroid || typeof document.startViewTransition !== 'function') { mutate(); return; }
-  document.startViewTransition(mutate);
+  return rootEl.dataset.motionReduce !== 'true' && rootEl.dataset.motionEnabled !== 'false';
+}
+function motionDuration(base) {
+  const speed = Number(document.documentElement.style.getPropertyValue('--motion-speed')) || 1;
+  return Math.round(base * Math.max(0.5, Math.min(2, speed)));
+}
+function clearPageTrans() {
+  if (pageTrans?.timer) clearTimeout(pageTrans.timer);
+  pageTrans?.layer?.remove();
+  pageTrans = null;
+}
+function transitionRender(mutate, dir = 'forward') {
+  const main = $('#main');
+  clearPageTrans();
+  main?.classList.remove('page-enter', 'from-back', 'from-forward', 'content-refresh');
+  if (!main || !motionEnabled()) { mutate(); return; }
+  const dirCls = dir === 'back' ? 'is-back' : 'is-forward';
+  const rect = main.getBoundingClientRect();
+  const nodes = [...main.childNodes];
+  let outLayer = null;
+  if (nodes.length) {
+    outLayer = document.createElement('div');
+    outLayer.className = `page-stage-out ${dirCls}`;
+    outLayer.setAttribute('aria-hidden', 'true');
+    outLayer.style.left = `${rect.left}px`;
+    outLayer.style.top = `${rect.top}px`;
+    outLayer.style.width = `${rect.width}px`;
+    outLayer.style.height = `${rect.height}px`;
+    outLayer.append(...nodes);
+    outLayer.scrollTop = main.scrollTop;
+  }
+  mutate();
+  if (outLayer) {
+    document.body.appendChild(outLayer);
+    main.scrollTop = 0;
+    const seq = ++pageNavSeq;
+    const timer = setTimeout(() => {
+      if (pageTrans?.seq === seq) clearPageTrans();
+    }, motionDuration(180) + 60);
+    pageTrans = { layer: outLayer, timer, seq };
+  }
+  void main.offsetWidth;
+  main.classList.add('page-enter', dir === 'back' ? 'from-back' : 'from-forward');
+}
+
+// 弹层/面板配对开合：关闭播放退场动画，重复触发可打断（不会残留半透明层）
+let searchPanelTimer = null;
+let filterPopTimer = null;
+function setSearchPanel(show) {
+  const panel = $('#search-panel');
+  if (!panel) return;
+  if (show) {
+    if (searchPanelTimer) { clearTimeout(searchPanelTimer); searchPanelTimer = null; }
+    panel.classList.remove('is-closing');
+    panel.hidden = false;
+    panel.classList.remove('is-pop-in');
+    void panel.offsetWidth;
+    panel.classList.add('is-pop-in');
+  } else if (!panel.hidden) {
+    if (searchPanelTimer) clearTimeout(searchPanelTimer);
+    if (!motionEnabled()) { panel.hidden = true; panel.classList.remove('is-closing', 'is-pop-in'); return; }
+    panel.classList.remove('is-pop-in');
+    void panel.offsetWidth;
+    panel.classList.add('is-closing');
+    searchPanelTimer = setTimeout(() => {
+      panel.hidden = true;
+      panel.classList.remove('is-closing');
+      searchPanelTimer = null;
+    }, motionDuration(130) + 20);
+  }
+}
+function setFilterPop(show) {
+  const pop = document.getElementById('filter-pop');
+  if (!pop) return;
+  state.filterOpen = show;
+  if (show) {
+    if (filterPopTimer) { clearTimeout(filterPopTimer); filterPopTimer = null; }
+    pop.classList.remove('is-closing');
+    pop.hidden = false;
+    pop.classList.remove('is-pop-in');
+    void pop.offsetWidth;
+    pop.classList.add('is-pop-in');
+  } else if (!pop.hidden) {
+    if (filterPopTimer) clearTimeout(filterPopTimer);
+    if (!motionEnabled()) { pop.hidden = true; pop.classList.remove('is-closing', 'is-pop-in'); return; }
+    pop.classList.remove('is-pop-in');
+    void pop.offsetWidth;
+    pop.classList.add('is-closing');
+    filterPopTimer = setTimeout(() => {
+      pop.hidden = true;
+      pop.classList.remove('is-closing');
+      filterPopTimer = null;
+    }, motionDuration(130) + 20);
+  }
 }
 
 const $ = (sel) => document.querySelector(sel);
 const SECTION_ICON = {
   home: 'home', shop: 'store', wiki: 'globe', guides: 'book', gallery: 'image', links: 'link', notices: 'bell',
-  mutual: 'users', community: 'globe', ranking: 'star', tools: 'sliders', hub: 'sliders',
+  mutual: 'users', community: 'globe', ranking: 'star', tools: 'sliders', hub: 'sliders', video: 'video',
 };
 
-// 星谷板块导航项（插入到「星谷交易」之后；不依赖 config.nav，双端始终可用）
-const SANHA_NAVS = [
-  { id: 'mutual', label: '星谷互助', icon: 'users' },
-  { id: 'community', label: '星谷社区', icon: 'globe' },
-  { id: 'ranking', label: '巨物排行榜', icon: 'star' },
-  { id: 'tools', label: '社区工具', icon: 'sliders' },
+// 顶部精简为五个胶囊控件；星谷视频独立成胶囊，原有其他入口归类到「星谷社区 / 星谷交易 / 布谷图鉴」下拉中
+const TOP_NAVS = [
+  { id: 'home', label: '首页', icon: 'home', href: '#home' },
+  { id: 'community', label: '星谷社区', icon: 'globe', href: '#community' },
+  { id: 'shop', label: '星谷交易', icon: 'store', href: '#shop' },
+  { id: 'video', label: '星谷视频', icon: 'video', href: '#video' },
+  { id: 'wiki', label: '布谷图鉴', icon: 'book', href: '#wiki' },
 ];
 
-// 顶部导航悬停下拉菜单：星谷交易四分类、星谷社区五板块（不含星蓝图）
+// 子页归属胶囊：保证任何页面都有且仅有一个高亮胶囊
+const NAV_GROUP_OF = {
+  home: 'home', links: 'home', notices: 'home', video: 'video',
+  community: 'community', mutual: 'community', ranking: 'community',
+  friends: 'community', activities: 'community', planet: 'community',
+  invite: 'community', team: 'community', tools: 'community', hub: 'community',
+  shop: 'shop',
+  wiki: 'wiki', guides: 'wiki', gallery: 'wiki', maps: 'wiki', search: 'wiki', settings: 'wiki', fitting: 'wiki',
+};
+
+// 模块下拉：星谷社区（社区与工具）、星谷交易（四分类）、布谷图鉴（图鉴分类 + 扩展阅读）
 const NAV_DROPS = {
-  shop: () => TRADE_TABS.map(([id, label, ic]) => ({ label, icon: ic, href: '#shop', tradeTab: id })),
   community: () => [
+    { label: '星谷社区', icon: 'globe', href: '#community' },
+    { label: '星谷互助', icon: 'users', href: '#mutual' },
+    { label: '巨物排行榜', icon: 'star', href: '#ranking' },
     { label: '星空好友', icon: 'users', href: '#friends' },
     { label: '社区活动', icon: 'bell', href: '#activities' },
-    { label: '星球分享', icon: 'globe', href: '#planet' },
     { label: '邀请码', icon: 'tag', href: '#invite' },
     { label: '联机组队', icon: 'shuffle', href: '#team' },
+    { label: '星球分享', icon: 'globe', href: '#planet' },
+    { label: '社区工具', icon: 'sliders', href: '#tools' },
+    { label: '工具总览', icon: 'grid', href: '#hub' },
+  ],
+  shop: () => TRADE_TABS.map(([id, label, ic]) => ({ label, icon: ic, href: '#shop', tradeTab: id })),
+  wiki: () => [
+    { label: '布谷图鉴', icon: 'book', href: '#wiki' },
+    { label: '植物', icon: 'leaf', href: '#wiki/page/' + encodeURIComponent('植物') },
+    { label: '生物', icon: 'fish', href: '#wiki/page/' + encodeURIComponent('生物') },
+    { label: '菜肴', icon: 'bowl', href: '#wiki/page/' + encodeURIComponent('菜肴') },
+    { label: '家具', icon: 'chair', href: '#wiki/page/' + encodeURIComponent('家具') },
+    { label: '服饰', icon: 'shirt', href: '#wiki/page/' + encodeURIComponent('服饰') },
+    { label: '友邻图鉴', icon: 'users', href: '#wiki/page/' + encodeURIComponent('友邻图鉴') },
+    { label: '扩展阅读', icon: 'globe', href: '#wiki/group/' + encodeURIComponent('扩展阅读') },
+    { label: '服装试穿', icon: 'shirt', href: '#fitting' },
+    { label: '星海地图', icon: 'map', href: '#maps' },
+    { label: '攻略库', icon: 'book', href: '#guides' },
+    { label: '图片图集', icon: 'image', href: '#gallery' },
+    { label: '全站搜索', icon: 'search', href: '#search' },
   ],
 };
 
-// 完整导航列表：config.nav（去掉攻略库/图片图集）+ 布谷图鉴紧跟星谷交易 + 星谷板块 + 蓝图/地图
-function navList(config) {
-  const out = [];
-  let inserted = false;
-  for (const n of visibleNav(config)) {
-    if (n.id === 'guides' || n.id === 'gallery' || n.id === 'wiki') continue;
-    out.push(n.id === 'shop' ? { ...n, label: '星谷交易' } : n);
-    if (n.id === 'shop') {
-      out.push({ id: 'wiki', label: '布谷图鉴', icon: 'globe' });
-      out.push(...SANHA_NAVS);
-      inserted = true;
-    }
-  }
-  if (!inserted) {
-    out.push({ id: 'wiki', label: '布谷图鉴', icon: 'globe' });
-    out.push(...SANHA_NAVS);
-  }
-  const at = out.findIndex((n) => n.id === 'tools');
-  const embedNavs = [{ id: 'blueprints', label: '蓝图', icon: 'grid' }, { id: 'maps', label: '地图', icon: 'map' }];
-  if (at >= 0) out.splice(at + 1, 0, ...embedNavs);
-  else out.push(...embedNavs);
-  return out;
-}
+// 合法分区全集（不再依赖 config.nav，避免从首页移走的公告/外链页被强制重定向）
+const ALL_SECTIONS = new Set([
+  'home', 'shop', 'wiki', 'guides', 'gallery', 'links', 'notices',
+  'search', 'settings', 'mutual', 'community', 'ranking', 'tools', 'hub',
+  'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'fitting', 'video',
+]);
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || 'home';
+  if (raw.startsWith('video')) {
+    // 视频区路由：#video（列表/检索）、#video/play/<bvid>（软件内播放）、#video/up/<mid>/<name>（UP 主投稿）
+    // play 路由的 videoUp 为 undefined：表示保持当前 UP 视图（从 UP 投稿进播放页再返回时不丢 UP 上下文）
+    const parts = raw.split('/');
+    let bvid = '';
+    let videoUp = null;
+    if (parts[1] === 'play') {
+      bvid = decodeURIComponent(parts[2] || '');
+      videoUp = undefined;
+    } else if (parts[1] === 'up') {
+      videoUp = { mid: decodeURIComponent(parts[2] || ''), name: decodeURIComponent(parts[3] || '') };
+    }
+    return { section: 'video', videoId: bvid, videoUp, guideId: '', itemQuery: '' };
+  }
   if (raw.startsWith('wiki')) {
     return { section: 'wiki', wiki: parseWikiRoute(raw), guideId: '', itemQuery: '' };
   }
@@ -155,7 +282,11 @@ function parseHash() {
   }
   const q = raw.includes('?') ? new URLSearchParams(raw.slice(raw.indexOf('?') + 1)).get('q') || '' : '';
   const section = raw.split('?')[0];
-  return { section, guideId: '', itemQuery: section === 'search' ? '' : q, searchQ: section === 'search' ? q : undefined };
+  return {
+    section, guideId: '', itemQuery: section === 'search' ? '' : q,
+    searchQ: section === 'search' ? q : undefined,
+    lookQuery: section === 'fitting' && raw.includes('?') ? raw.slice(raw.indexOf('?') + 1) : undefined,
+  };
 }
 
 function visibleNav(config) {
@@ -166,11 +297,123 @@ function renderBrand() {
   const b = state.config.brand;
   $('#brand').innerHTML = `
     <span class="brand-mark">${icon('grid', 18)}</span>
-    <span><span class="brand-title">${esc(b.name)}</span>${b.subtitle ? `<br><span class="brand-sub">${esc(b.subtitle)}</span>` : ''}</span>`;
+    <span><span class="brand-title">${esc(b.name)}</span></span>`;
   $('#theme-btn').innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 18);
   $('#search-ico').innerHTML = icon('search', 16);
   $('#footer').innerHTML = `<div class="row">${esc(b.footer)}${state.shop?.source ? `<span class="muted">· 数据更新于 ${esc(formatTime(state.shop.fetchedAt))}</span>` : ''}</div>`;
+  paintAppBack();
 }
+
+// ===== 全站返回：每页与子页共用的返回栈，按「弹层 → 子页 → 分区」逐级回退 =====
+const currentHash = () => location.hash || '#home';
+function hasBackTarget() {
+  if (deckMask || pubMask || pubSuggest || updateDeck) return true;
+  const panel = $('#search-panel');
+  if (panel && !panel.hidden) return true;
+  const stage = document.querySelector('.starsea-stage');
+  if (stage && (stage.dataset.view === 'island' || stage.dataset.view === 'codex')) return true;
+  if (state.section === 'wiki' && state.wiki?.view && state.wiki.view !== 'portal') return true;
+  if (state.section === 'guides' && state.guideId) return true;
+  if (state.section === 'video' && (state.videoId || state.videoUp)) return true;
+  return state.backStack.length > 0 || currentHash() !== '#home';
+}
+function paintAppBack() {
+  const btn = $('#app-back');
+  if (!btn) return;
+  if (!btn.innerHTML) btn.innerHTML = `${icon('arrowLeft', 16)}<span>返回</span>`;
+  const canBack = hasBackTarget();
+  btn.classList.toggle('is-root', !canBack);
+  btn.title = canBack ? '返回上一页' : '当前已在首页';
+  btn.setAttribute('aria-label', canBack ? '返回上一页' : '当前已在首页');
+}
+function trackHashNav(routeHash) {
+  const prev = state.lastHash || currentHash();
+  if (!state.goingBack && routeHash && routeHash !== prev) {
+    if (state.backStack[state.backStack.length - 1] !== prev && prev !== routeHash) {
+      state.backStack.push(prev);
+      if (state.backStack.length > 80) state.backStack.shift();
+    }
+  }
+  state.goingBack = false;
+  state.lastHash = routeHash || currentHash();
+  paintAppBack();
+}
+function appGoBack({ outer = false } = {}) {
+  // 1) 发布物品的文字筛选候选窗口
+  if (pubSuggest) { closePubSuggest(); paintAppBack(); return; }
+  // 2) 发布模板命名编辑
+  const tplEditor = pubMask?.querySelector('[data-pub-tpl-editor]');
+  if (tplEditor && !tplEditor.hidden) { pubMask.querySelector('[data-pub-tpl-cancel]')?.click(); return; }
+  // 3) 版本更新弹层
+  if (updateDeck) { closeUpdateDeck(); paintAppBack(); return; }
+  // 4) 星空码卡片：展开全部 → 卡堆 → 关闭
+  if (deckMask) {
+    if (state.deck?.all) { toggleDeckAll(); paintAppBack(); return; }
+    closeCodeDeck(); paintAppBack(); return;
+  }
+  // 5) 发布弹层
+  if (pubMask) { closePublish(); paintAppBack(); return; }
+  // 6) 顶栏搜索面板
+  const panel = $('#search-panel');
+  if (panel && !panel.hidden) {
+    setSearchPanel(false);
+    const input = $('#search-input');
+    if (input) input.value = '';
+    state.searchResults = [];
+    paintAppBack();
+    return;
+  }
+  // 7) 星海地图三态：图鉴 → 岛屿 → 地图
+  const stage = document.querySelector('.starsea-stage');
+  if (stage && state.section === 'maps') {
+    if (stage.dataset.view === 'codex') { stageView('island'); paintAppBack(); return; }
+    if (stage.dataset.view === 'island') { stageView('list'); paintAppBack(); return; }
+  }
+  // 8) 内页返回（左上角外层返回按钮跳过此步，直接按历史栈回到刚才的页面）
+  if (!outer) {
+    // 图鉴双栏详情先返回该分类主页，并记录图鉴首页为下一级回退目标
+    if (state.section === 'wiki' && window.wikiBackToCatalog?.()) {
+      state.backStack.push('#wiki');
+      return;
+    }
+    if (state.section === 'wiki' && state.wiki?.view && state.wiki.view !== 'portal') {
+      state.goingBack = true;
+      location.hash = '#wiki';
+      return;
+    }
+    // 攻略详情子页
+    if (state.section === 'guides' && state.guideId) {
+      state.goingBack = true;
+      location.hash = '#guides';
+      return;
+    }
+    // 视频区播放页/UP 主投稿页返回列表
+    if (state.section === 'video' && (state.videoId || state.videoUp)) {
+      state.goingBack = true;
+      location.hash = '#video';
+      return;
+    }
+  }
+  // 10) 应用内历史栈
+  while (state.backStack.length) {
+    const prev = state.backStack.pop();
+    if (prev && prev !== currentHash() && prev !== state.lastHash) {
+      state.goingBack = true;
+      location.hash = prev;
+      paintAppBack();
+      return;
+    }
+  }
+  // 11) 兜底回首页
+  if (currentHash() !== '#home') {
+    state.goingBack = true;
+    location.hash = '#home';
+    paintAppBack();
+  } else {
+    toast('已在首页');
+  }
+}
+window.appGoBack = appGoBack;
 
 let navBuildSig = '';
 function navItemHtml(n) {
@@ -185,8 +428,9 @@ function navItemHtml(n) {
 }
 
 function renderNav() {
-  const navs = navList(state.config);
-  const active = state.guideId ? 'guides' : state.section;
+  const navs = TOP_NAVS;
+  const activeSection = state.guideId ? 'guides' : state.section;
+  const active = NAV_GROUP_OF[activeSection] || 'home';
   const sig = navs.map((n) => n.id).join('|');
   const host = $('#nav');
   // 导航 DOM 持久化：只有分区列表变化才重建，避免高亮胶囊动画/滑动被重置
@@ -197,6 +441,75 @@ function renderNav() {
   const items = [...host.querySelectorAll('.nav-item')];
   items.forEach((el) => el.classList.toggle('is-active', el.getAttribute('href') === `#${active}`));
   moveNavPill(items.find((el) => el.classList.contains('is-active')));
+  bindNavDropClicks();
+}
+
+let navDropBound = false;
+function bindNavDropClicks() {
+  if (navDropBound) return;
+  navDropBound = true;
+  const host = $('#nav');
+  let openDrop = null;
+  let openTimer = 0;
+  let closeTimer = 0;
+  const clearTimers = () => { clearTimeout(openTimer); clearTimeout(closeTimer); };
+  const setOpen = (drop) => {
+    clearTimers();
+    // 单开互斥：切到另一个胶囊时先收起旧菜单，避免两个下拉菜单叠在一起
+    host.querySelectorAll('.nav-drop.is-open').forEach((d) => { if (d !== drop) d.classList.remove('is-open'); });
+    openDrop = drop || null;
+    if (openDrop) openDrop.classList.add('is-open');
+  };
+  const openSoon = (drop) => {
+    clearTimeout(closeTimer);
+    if (openDrop === drop) return;
+    clearTimeout(openTimer);
+    if (openDrop) setOpen(null);
+    openTimer = setTimeout(() => setOpen(drop), 130);
+  };
+  const closeSoon = (drop) => {
+    clearTimeout(openTimer);
+    if (openDrop !== drop) return;
+    clearTimeout(closeTimer);
+    // 离开胶囊/面板后保留短暂缓冲，鼠标轻微移开或跨越间隙不会立刻消失
+    closeTimer = setTimeout(() => { if (openDrop === drop) setOpen(null); }, 260);
+  };
+  host.addEventListener('pointerover', (e) => {
+    const drop = e.target.closest?.('.nav-drop');
+    if (drop && host.contains(drop)) openSoon(drop);
+  });
+  host.addEventListener('pointerout', (e) => {
+    const drop = e.target.closest?.('.nav-drop');
+    if (!drop) return;
+    const next = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+    if (next && drop.contains(next)) return;
+    closeSoon(drop);
+  });
+  host.addEventListener('focusin', (e) => {
+    const drop = e.target.closest?.('.nav-drop');
+    if (drop) setOpen(drop);
+  });
+  host.addEventListener('focusout', (e) => {
+    const drop = e.target.closest?.('.nav-drop');
+    const next = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+    if (drop && !(next && drop.contains(next))) closeSoon(drop);
+  });
+  host.addEventListener('click', (e) => {
+    const caret = e.target.closest?.('.nav-caret');
+    if (caret) {
+      const drop = caret.closest('.nav-drop');
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(openDrop === drop ? null : drop);
+      return;
+    }
+    if (e.target.closest?.('.nav-item, .nav-drop-item')) setOpen(null);
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest?.('#nav .nav-drop')) return;
+    setOpen(null);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(null); });
 }
 
 // 高亮胶囊滑动：从旧分区位置平滑滑到新分区；按距离分级——
@@ -294,6 +607,8 @@ const HOME_QUICK = [
   ['星球建设', 'https://patchwiki.biligame.com/images/xbgd/thumb/8/81/m6y5j0bqce1o6mj2qv7m8oymzvfwu1k.png/128px-%E9%A6%96%E9%A1%B5%E5%9B%BE%E6%A0%87-%E6%98%9F%E7%90%83%E5%BB%BA%E8%AE%BE.png', 'map'],
   ['星海旅行', 'https://patchwiki.biligame.com/images/xbgd/thumb/7/7f/nl2fkc6cntmvd7vljbm1pw3v04k782z.png/128px-%E9%A6%96%E9%A1%B5%E5%9B%BE%E6%A0%87-%E6%98%9F%E6%B5%B7%E6%97%85%E8%A1%8C.png', 'star'],
 ];
+// 首页瓦片文案沿用 BWiki 首页图标名，跳转到 BWiki 实际存在的图鉴分类页
+const HOME_QUICK_ROUTE = { 食物: '菜肴', 友邻: '友邻图鉴' };
 const HERO_BG = 'https://patchwiki.biligame.com/images/xbgd/d/de/olrnhj09v94ohmirg62nusur2o8pizg.jpg';
 const HOME_NEWS_TABS = ['最新', '公告', '视频'];
 
@@ -479,14 +794,20 @@ function renderHome() {
   const featured = guides.filter((g) => g.featured);
   const guideRows = (featured.length ? featured : guides).slice(0, 5);
   const hot = (state.shop?.hot?.searched || []).slice(0, 8);
+  // 站点公告与外部站点已从导航移入首页集中展示
+  const noticeRows = (bw?.announce?.length ? bw.announce : (state.shop?.announcements || []).map((a) => ({
+    tag: '公告', title: a.title, date: formatTime(a.publishAt).slice(5, 10), href: '#notices', external: false,
+  }))).slice(0, 5);
+  const extLinks = [...(state.config.links || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
   return `
     <div class="home-wrap">
       ${homeHeroHtml(bw?.events)}
       <div class="home-quick">${HOME_QUICK.map(([label, img, ic]) => `
-        <a class="home-tile" href="#wiki/page/${encodeURIComponent(label)}" title="${esc(label)}">
+        <a class="home-tile" href="#wiki/page/${encodeURIComponent(HOME_QUICK_ROUTE[label] || label)}" title="${esc(label)}">
           <span class="home-tile-ico">${icon(ic, 26)}${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>
           <span class="home-tile-label">${esc(label)}</span>
         </a>`).join('')}</div>
+      <div class="home-video-strip" id="home-video-strip"></div>
       <div class="home-grid">
         <div class="home-main">
           <section class="home-panel">
@@ -521,6 +842,27 @@ function renderHome() {
             <div class="home-guides">${guideRows.length ? guideRows.map(homeGuideRow).join('') : '<div class="home-flat-empty">暂无攻略</div>'}</div>
           </section>
         </aside>
+      </div>
+      <div class="home-extra-grid">
+        <section class="home-panel">
+          <div class="home-panel-head">
+            <h2>站点公告</h2><span class="home-panel-note">ANNOUNCEMENTS</span>
+            <a class="home-panel-more" href="#notices">全部公告 ${icon('arrowRight', 13)}</a>
+          </div>
+          <div class="home-news">${homeNewsRows(noticeRows)}</div>
+        </section>
+        <section class="home-panel">
+          <div class="home-panel-head">
+            <h2>外部站点</h2><span class="home-panel-note">EXTERNAL LINKS</span>
+            <a class="home-panel-more" href="#links">全部站点 ${icon('arrowRight', 13)}</a>
+          </div>
+          <div class="home-link-grid">${extLinks.length ? extLinks.map((l) => `
+            <a class="home-link-card" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer" title="${esc(l.description || l.title)}">
+              <span class="home-link-title">${esc(l.title)}</span>
+              <span class="home-link-domain">${esc(domainOf(l.url))}</span>
+              ${icon('external', 13)}
+            </a>`).join('') : '<div class="home-flat-empty">暂无外部站点</div>'}</div>
+        </section>
       </div>
     </div>`;
 }
@@ -605,21 +947,60 @@ function typeCardHtml(g) {
   </button>`;
 }
 
-// 商店网格卡片（参考星布终端商店）：图标 + 名称 + 分类/码数 + 目录价 + 首个星空码色块
+// 商店主页：与卡堆、展开视图共用同一张卡片；隐藏星空码，提示点击查看
 function shopCardHtml(g) {
-  const first = g.codeList[0];
-  const price = g.catalogPrice != null && g.catalogPrice !== '' ? esc(g.catalogPrice) : '';
-  return `<button class="shop-item-card" type="button" data-group="${esc(g.name)}" title="${esc(g.name)}">
-    <div class="sic-top">
-      <div class="item-thumb">${g.iconUrl ? `<img src="${esc(g.iconUrl)}" alt="" loading="lazy">` : icon('tag', 20)}</div>
-      <div class="sic-head">
-        <div class="sic-name">${esc(g.name)}</div>
-        <div class="sic-sub">${esc(g.category)} · <span class="num">${g.codeList.length}</span> 码${g.live ? ' · 在线' : ''}</div>
-      </div>
-    </div>
-    ${price ? `<div class="sic-price"><span class="sic-price-num num">${price}</span><span class="sic-price-label">目录价</span></div>` : '<div class="sic-price sic-price-empty"><span class="sic-price-label">暂无目录价</span></div>'}
-    ${first ? `<div class="sic-code"><span class="code-value">${esc(first.code)}</span><span class="sic-code-more num">${g.codeList.length > 1 ? `+${g.codeList.length - 1}` : ''}</span></div>` : '<div class="sic-code sic-code-none">暂无公开码</div>'}
+  const total = g.codeList.length;
+  return `<div class="deck-card shop-star-card is-home" role="button" tabindex="0" data-group="${esc(g.name)}" title="${esc(g.name)} · 点击查看星空码卡片">
+    ${starCardInner(g, null, 0, total, true)}
+  </div>`;
+}
+
+// 商店物品图片：优先目录图，缺失时回退到 BWiki 图鉴同名图片（文件:<名称>.png 缩略图）
+const shopWikiImg = new Map();
+const shopIconTried = new Set();
+let shopIconSeq = 0;
+async function ensureShopIcons(groups) {
+  const missing = groups.filter((g) => !g.iconUrl && !shopWikiImg.has(g.name) && !shopIconTried.has(g.name)).map((g) => g.name);
+  if (!missing.length) return;
+  missing.forEach((n) => shopIconTried.add(n));
+  const seq = ++shopIconSeq;
+  // 当前可见卡片优先补齐，其余按 4 批并发，避免种子等物品长时间只有占位图标
+  const visible = new Set(groups.slice(0, state.groupLimit).map((g) => g.name));
+  missing.sort((a, b) => Number(visible.has(b)) - Number(visible.has(a)));
+  const chunks = [];
+  for (let i = 0; i < missing.length; i += 40) chunks.push(missing.slice(i, i + 40));
+  for (let i = 0; i < chunks.length; i += 4) {
+    const maps = await Promise.all(chunks.slice(i, i + 4).map((c) => fetchWikiFileImages(c).catch(() => new Map())));
+    if (seq !== shopIconSeq) return;
+    for (const map of maps) for (const [name, url] of map) shopWikiImg.set(name, url);
+    if (state.section === 'shop' && state.tradeTab === 'gelian') paintShopBrowser();
+  }
+}
+function shopIconUrl(g) {
+  return g.iconUrl || shopWikiImg.get(g.name) || '';
+}
+
+// 搜索结果行：名称在左，右侧为物品图片 + 碎钱（目录价），点击弹卡堆
+function shopResultRow(g) {
+  const img = shopIconUrl(g);
+  const price = g.catalogPrice != null && g.catalogPrice !== '' ? String(g.catalogPrice) : '';
+  return `<button class="shop-result-row" type="button" data-group="${esc(g.name)}" title="${esc(g.name)}">
+    <span class="srr-main">
+      <b class="srr-name">${esc(g.name)}</b>
+      <i class="srr-sub">${esc(g.category)}${g.live ? ' · 在线' : ''} · <span class="num">${g.codeList.length}</span> 码</i>
+    </span>
+    <span class="srr-side">
+      <span class="srr-thumb">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('tag', 18)}</span>
+      ${price ? `<span class="srr-price num">${icon('coin', 13)}${price}</span>` : '<span class="srr-price srr-price-none num">暂无碎钱</span>'}
+    </span>
+    ${icon('chevronRight', 14)}
   </button>`;
+}
+function shopGroupEl(g) {
+  return state.itemQuery.trim() ? shopResultRow(g) : shopCardHtml(g);
+}
+function shopGridClass() {
+  return state.itemQuery.trim() ? 'shop-grid shop-grid-results' : 'shop-grid';
 }
 
 function codeWindowHtml(g, isCode) {
@@ -652,30 +1033,101 @@ function deckCards(g) {
   return list;
 }
 
+// 统一卡片内容：主页在原星空码位显示数量；打开/展开后该位显示真实星空码，数量移到顶部
+function starCardInner(g, c, i, total, home = false) {
+  const img = shopIconUrl(g);
+  const rightTop = home
+    ? `<span class="deck-count">${g.live ? '在线' : '点击打开'}</span>`
+    : (c.live ? '<span class="tag tag-primary">在线</span>' : `<span class="deck-count">在售 ${c.count} 次</span>`);
+  return `<div class="deck-card-top"><span class="deck-no">${home ? esc(g.category) : `<span class="num">${total}</span> 个星空码`}</span>${rightTop}</div>
+    <div class="deck-card-item"><span class="deck-img-wrap">${img ? `<img src="${esc(img)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : icon('tag', 22)}</span><span class="deck-item-name">${esc(g.name)}</span></div>
+    ${home
+      ? `<div class="deck-code deck-code-count"><b class="num">${total}</b><span>个星空码</span></div>`
+      : `<div class="deck-code">${esc(c.code)}</div>`}
+    <div class="deck-author">${home ? `${g.offers || 0} 条在售记录` : `来源：${esc(c.author)}`}</div>
+    ${home
+      ? `<button class="btn btn-primary deck-copy deck-open-btn" type="button">${icon('star', 14)}点击查看星空码卡片</button>`
+      : `<button class="btn btn-primary deck-copy" type="button" data-deck-copy="${esc(c.code)}">${icon('copy', 14)}复制星空码</button>`}
+    <span class="deck-star" aria-hidden="true">${icon('star', 14)}</span>`;
+}
+
 function deckCardEl(g, c, i, total) {
   const el = document.createElement('div');
   el.className = 'deck-card';
   el.dataset.idx = String(i);
-  el.innerHTML = `<div class="deck-card-top"><span class="deck-no">${i + 1} / ${total}</span>${c.live ? '<span class="tag tag-primary">在线</span>' : `<span class="deck-count">在售 ${c.count} 次</span>`}</div>
-    <div class="deck-card-item">${g.iconUrl ? `<img src="${esc(g.iconUrl)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : icon('tag', 22)}<span class="deck-item-name">${esc(g.name)}</span></div>
-    <div class="deck-code">${esc(c.code)}</div>
-    <div class="deck-author">来源：${esc(c.author)}</div>
-    <button class="btn btn-primary deck-copy" type="button" data-deck-copy="${esc(c.code)}">${icon('copy', 14)}复制星空码</button>
-    <span class="deck-star" aria-hidden="true">${icon('star', 14)}</span>`;
+  el.innerHTML = starCardInner(g, c, i, total, false);
   return el;
 }
 
 let deckMask = null;
 
+// 关闭动画：底层卡收回卡堆 → 顶卡旋转飞回主页卡片原位 → 遮罩淡出（与打开动画严格互逆）
 function closeCodeDeck(immediate = false) {
   if (!deckMask) return;
   const el = deckMask;
+  const d = state.deck;
+  const originEl = d?.originEl;
   deckMask = null;
   state.deck = null;
   document.removeEventListener('keydown', deckKeydown, true);
-  if (immediate) { el.remove(); return; }
-  el.classList.add('is-closing');
-  setTimeout(() => el.remove(), 220);
+  const finish = () => { originEl?.classList.remove('is-picked'); el.remove(); };
+  if (immediate) { originEl?.classList.remove('is-picked'); el.remove(); return; }
+
+  const stage = el.querySelector('[data-deck-stage]');
+  const grid = el.querySelector('[data-deck-all-grid]');
+  const from = originEl?.isConnected ? originEl.getBoundingClientRect() : null;
+  const pos = d?.pos || 0;
+  const top = stage?.querySelector(`.deck-card[data-idx="${pos}"]`);
+  const under = [1, 2].map((rel) => stage?.querySelector(`.deck-card[data-idx="${pos + rel}"]`)).filter(Boolean);
+
+  if (!stage || !top || !from?.width) {
+    el.classList.add('is-closing');
+    setTimeout(finish, motionDuration(180) + 40);
+    return;
+  }
+
+  el.classList.add('is-deal-close');
+
+  const runReverse = () => {
+    if (!el.isConnected) return;
+    if (grid) grid.hidden = true;
+    stage.hidden = false;
+    const to = top.getBoundingClientRect();
+    if (!to.width) { el.classList.add('is-closing'); setTimeout(finish, 200); return; }
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    const scale = Math.max(0.96, Math.min(1.04, from.width / to.width));
+    const rot = dx < 0 ? -9 : 9;
+    top.style.setProperty('--deal-x', `${Math.round(dx)}px`);
+    top.style.setProperty('--deal-y', `${Math.round(dy)}px`);
+    top.style.setProperty('--deal-scale', scale.toFixed(3));
+    top.style.setProperty('--deal-rot', `${rot}deg`);
+    under.forEach((c, k) => {
+      c.style.setProperty('--back-delay', `${k * 55}ms`);
+      c.classList.add('is-deal-back');
+    });
+    void top.offsetWidth;
+    requestAnimationFrame(() => {
+      if (!el.isConnected) return;
+      top.classList.add('is-deal-home');
+      el.classList.add('is-closing');
+    });
+    setTimeout(finish, 440);
+  };
+
+  // 展开视图关闭时先把网格卡片快速非线性收拢，再反向发牌（保持容器宽度避免跳动）
+  if (d?.all && grid && !grid.hidden) {
+    el.classList.add('is-deal-close-wide');
+    const cards = [...grid.querySelectorAll('.deck-card')];
+    const stagger = Math.min(6, 130 / Math.max(1, cards.length));
+    cards.forEach((c, i) => {
+      c.style.setProperty('--gather-delay', `${Math.round(i * stagger)}ms`);
+      c.classList.add('is-gather-all');
+    });
+    setTimeout(runReverse, 170);
+  } else {
+    runReverse();
+  }
 }
 
 function deckKeydown(e) {
@@ -785,7 +1237,55 @@ function deckPrev() {
   window.setTimeout(() => { d.animating = false; }, 320);
 }
 
-// 展开全部卡片：所有卡片依次排列成网格，鼠标靠近放大对应卡片
+// 从主页收藏卡点击进入：最新卡旋转推移到中间，其余卡从最新卡底部依次推出，成为一叠
+function dealCardsFromOrigin(originEl) {
+  const d = state.deck;
+  const stage = deckMask?.querySelector('[data-deck-stage]');
+  if (!d || !stage || !originEl) return;
+  const from = originEl.getBoundingClientRect();
+  const top = stage.querySelector('.deck-card[data-idx="0"]');
+  if (!top || !from.width) return;
+  const to = top.getBoundingClientRect();
+  if (!to.width) return;
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  // 主页 / 卡堆 / 展开三处卡片尺寸一致，位移即可对齐，无需大幅缩放
+  const scale = Math.max(0.96, Math.min(1.04, from.width / to.width));
+  const rot = dx < 0 ? -9 : 9;
+  originEl.classList.add('is-picked');
+  top.style.setProperty('--deal-x', `${Math.round(dx)}px`);
+  top.style.setProperty('--deal-y', `${Math.round(dy)}px`);
+  top.style.setProperty('--deal-scale', scale.toFixed(3));
+  top.style.setProperty('--deal-rot', `${rot}deg`);
+  top.classList.add('is-deal-origin');
+  const under = [1, 2].map((rel) => stage.querySelector(`.deck-card[data-idx="${rel}"]`)).filter(Boolean);
+  under.forEach((el) => el.classList.add('is-deal-under'));
+  void top.offsetWidth;
+  requestAnimationFrame(() => {
+    if (state.deck !== d) return;
+    top.classList.remove('is-deal-origin');
+    top.classList.add('is-deal-fly');
+    under.forEach((el, k) => {
+      setTimeout(() => {
+        if (state.deck !== d) return;
+        el.classList.remove('is-deal-under');
+        el.classList.add('is-deal-squeeze');
+        setTimeout(() => el.classList.remove('is-deal-squeeze'), 340);
+      }, 110 + k * 75);
+    });
+    setTimeout(() => top.classList.remove('is-deal-fly'), 420);
+  });
+}
+
+// 展开全部卡片：每张卡在自身网格位快速非线性弹出，逐张排列，互不重叠
+function clearGridDeal(grid) {
+  grid?.querySelectorAll('.deck-card').forEach((el) => {
+    el.classList.remove('is-dealing-all');
+    el.style.removeProperty('animation-delay');
+    el.style.removeProperty('--deal-card-tilt');
+  });
+}
+
 function toggleDeckAll() {
   const d = state.deck;
   if (!d || !deckMask) return;
@@ -807,19 +1307,47 @@ function toggleDeckAll() {
   if (foot) foot.hidden = d.all;
   const btn = allBar?.querySelector('[data-deck-all]');
   if (btn) btn.innerHTML = `${icon(d.all ? 'filter' : 'grid', 14)}${d.all ? '收起卡片视图' : `展开全部卡片 (${d.cards.length})`}`;
-  if (d.all) deckMask.querySelector(`[data-deck-goto="${d.pos}"]`)?.scrollIntoView({ block: 'nearest' });
+  if (d.all) {
+    clearGridDeal(grid);
+    deckMask.querySelector(`[data-deck-goto="${d.pos}"]`)?.scrollIntoView({ block: 'nearest' });
+    dealGridCards(grid);
+  } else {
+    clearGridDeal(grid);
+  }
 }
 
-function openCodeDeck(g) {
+function dealGridCards(grid) {
+  const cards = [...grid.querySelectorAll('.deck-card')];
+  if (!cards.length) return;
+  // 总交错 ≤ 240ms，单卡 240ms 弹簧缓动：快速、非线性、错位不堆叠
+  const stagger = Math.min(9, 240 / cards.length);
+  cards.forEach((el, i) => {
+    el.style.setProperty('--deal-card-tilt', `${i % 2 ? -2.5 : 2.5}deg`);
+    el.style.animationDelay = `${Math.round(i * stagger)}ms`;
+    el.classList.add('is-dealing-all');
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      el.classList.remove('is-dealing-all');
+      el.style.removeProperty('animation-delay');
+      el.style.removeProperty('--deal-card-tilt');
+    };
+    el.addEventListener('animationend', done, { once: true });
+    setTimeout(done, 900 + Math.round(i * stagger));
+  });
+}
+
+function openCodeDeck(g, originEl = null) {
   closeCodeDeck(true);
   const cards = deckCards(g);
-  state.deck = { g, cards, pos: 0, all: false };
+  state.deck = { g, cards, pos: 0, all: false, originEl };
   const mask = document.createElement('div');
-  mask.className = 'code-deck-mask';
+  mask.className = `code-deck-mask${originEl ? ' is-deal-open' : ''}`;
   mask.innerHTML = `<div class="code-deck" role="dialog" aria-modal="true" aria-label="${esc(g.name)} 星空码卡片">
       <header class="deck-head">
         <div class="deck-head-info"><span class="tag tag-primary">${esc(g.category)}</span><strong class="deck-head-name">${esc(g.name)}</strong><span class="deck-head-count">${cards.length} 个星空码</span></div>
-        <button class="deck-close" type="button" data-deck-close aria-label="关闭">${icon('close', 16)}</button>
+        <button class="deck-close" type="button" data-deck-close aria-label="返回">${icon('arrowLeft', 16)}<span>返回</span></button>
       </header>
       <div class="deck-stage" data-deck-stage></div>
       <div class="deck-all" data-deck-all-grid hidden></div>
@@ -833,6 +1361,7 @@ function openCodeDeck(g) {
   document.body.appendChild(mask);
   deckMask = mask;
   deckApply();
+  if (originEl) dealCardsFromOrigin(originEl);
 
   mask.addEventListener('click', (e) => {
     const cp = e.target.closest('[data-deck-copy]');
@@ -919,15 +1448,17 @@ function paintShopBrowser() {
   const { groups } = buildGroups();
   const shownGroups = groups.slice(0, state.groupLimit);
   const meta = document.getElementById('shop-bar-meta');
-  if (meta) meta.textContent = `${groups.length} 种 · 点击卡片打开星空码`;
+  if (meta) meta.textContent = `${groups.length} 种 · 点击查看星空码卡片`;
   const list = document.getElementById('shop-grid');
   if (list) {
-    list.innerHTML = shownGroups.map(shopCardHtml).join('') || '<div class="search-empty">没有匹配的物品类型</div>';
+    list.className = shopGridClass();
+    list.innerHTML = shownGroups.map(shopGroupEl).join('') || '<div class="search-empty">没有匹配的物品类型</div>';
     list.querySelectorAll('img[src]').forEach((el) => { try { window.ImgWhite?.enhance(el); } catch { /* ignore */ } });
   }
   const more = document.getElementById('shop-more');
   if (more) more.innerHTML = groups.length > shownGroups.length
     ? `<button class="btn btn-sm" type="button" data-more-groups>加载更多类型（剩余 <span class="num">${groups.length - shownGroups.length}</span>）</button>` : '';
+  ensureShopIcons(groups);
 }
 
 // ===== 星谷交易（接入星光小站）：今日菜价 / 格连商店 / 寄售物品 / 求购物品 =====
@@ -987,10 +1518,10 @@ function renderShopBrowser() {
       <div class="search-box" style="width:240px;height:34px">${icon('filter', 15)}<input id="shop-filter" type="search" value="${esc(state.itemQuery)}" placeholder="筛选物品 / 星空码" aria-label="筛选商店条目" style="font-size:12px"></div>
     </div>
     <div class="shop-grid-wrap">
-      <div class="shop-bar"><span class="shop-bar-title">格连商店</span><span class="shop-bar-meta num" id="shop-bar-meta">${groups.length} 种 · 点击卡片打开星空码</span>
-        ${window.desktopBridge ? `<button class="btn btn-primary btn-sm" type="button" data-publish-open>${icon('upload', 14)}发布商品</button>` : ''}
+      <div class="shop-bar"><span class="shop-bar-title">格连商店</span><span class="shop-bar-meta num" id="shop-bar-meta">${groups.length} 种 · 点击查看星空码卡片</span>
+        ${(window.desktopBridge || window.XbgdAndroid) ? `<button class="btn btn-primary btn-sm" type="button" data-publish-open>${icon('upload', 14)}发布商品</button>` : ''}
       </div>
-      <div class="shop-grid" id="shop-grid">${shownGroups.map(shopCardHtml).join('') || '<div class="search-empty">没有匹配的物品类型</div>'}</div>
+      <div class="${shopGridClass()}" id="shop-grid">${shownGroups.map(shopGroupEl).join('') || '<div class="search-empty">没有匹配的物品类型</div>'}</div>
       <div class="type-more" id="shop-more">${groups.length > shownGroups.length ? `<button class="btn btn-sm" type="button" data-more-groups>加载更多类型（剩余 <span class="num">${groups.length - shownGroups.length}</span>）</button>` : ''}</div>
     </div>
     ${liveReady ? '<p class="field-hint section" style="margin-top:8px">电脑端已启用在线检索：输入物品名或 8 位星空码将实时向星光小站查询快照之外的条目。</p>' : ''}
@@ -1157,7 +1688,7 @@ function closeUpdateDeck(immediate = false) {
   updateDeck = null;
   if (immediate) { el.remove(); return; }
   el.classList.add('is-closing');
-  setTimeout(() => el.remove(), 220);
+  setTimeout(() => el.remove(), motionDuration(180) + 40);
 }
 
 function syncUpdateDeck(st) {
@@ -1191,7 +1722,7 @@ function openUpdateDeck(st) {
   updateDeck.innerHTML = `<div class="code-deck up-deck" role="dialog" aria-modal="true" aria-label="发现新版本">
       <header class="deck-head">
         <div class="deck-head-info"><span class="tag tag-primary">新版本</span><strong class="deck-head-name">布谷工具箱 v${esc(st.latest)} 发布</strong></div>
-        <button class="deck-close" type="button" data-up-close aria-label="关闭">${icon('close', 16)}</button>
+        <button class="deck-close" type="button" data-up-close aria-label="返回">${icon('arrowLeft', 16)}<span>返回</span></button>
       </header>
       <div class="up-body">
         <p class="up-sub">当前版本 v${esc(st.version || state.appVersion || '')}</p>
@@ -1229,20 +1760,197 @@ function maybePromptUpdate(st) {
   openUpdateDeck(st);
 }
 
-// 发布格连商店商品弹层：星空码必填（8 位）、昵称选填（≤15 字）、单件/批量两种方式；交互与提示与原站一致
+// ===== 发布格连商店商品弹层：模板套用 + 数量驱动物品输入框 + 候选物品筛选 =====
+const PUB_TPL_KEY = 'xbgd-toolbox-publish-templates-v1';
+const PUB_MAX_ITEMS = 30;
 let pubMask = null;
+let pubSuggest = null;
+let pubCatalog = null;
+
+function loadPubTemplates() {
+  try { return JSON.parse(localStorage.getItem(PUB_TPL_KEY) || '{}'); } catch { return {}; }
+}
+function savePubTemplates(data) {
+  try { localStorage.setItem(PUB_TPL_KEY, JSON.stringify(data)); } catch { /* ignore */ }
+}
+
+function pubFormData() {
+  const q = (sel) => pubMask?.querySelector(sel);
+  return {
+    star: (q('[data-pub-star]')?.value || '').trim().toUpperCase(),
+    name: (q('[data-pub-name]')?.value || '').trim(),
+    miyoushe: (q('[data-pub-miyoushe]')?.value || '').trim(),
+    mode: pubMask?.dataset.mode || 'single',
+    count: Math.max(1, Math.min(PUB_MAX_ITEMS, Math.floor(Number(q('[data-pub-count]')?.value) || 1))),
+    items: [...(pubMask?.querySelectorAll('[data-pub-item-input]') || [])].map((el) => el.value.trim()).filter(Boolean),
+    batch: (q('[data-pub-items]')?.value || ''),
+  };
+}
+
+// 候选物品目录：商店快照目录（含原站物品图）+ 已拉取的 BWiki 图鉴图片
+function getPubCatalog() {
+  if (pubCatalog) return pubCatalog;
+  const map = new Map();
+  const add = (name, iconUrl = '', category = '') => {
+    if (!name) return;
+    const cur = map.get(name) || { name, iconUrl: '', category: '' };
+    if (!cur.iconUrl && iconUrl) cur.iconUrl = iconUrl;
+    if (!cur.category && category) cur.category = category;
+    map.set(name, cur);
+  };
+  for (const it of state.shop?.items || []) add(it.itemName, it.iconUrl, it.category);
+  for (const it of state.shop?.extraItems || []) add(it.itemName, it.iconUrl, it.category);
+  for (const g of buildGroups().groups) add(g.name, shopIconUrl(g), g.category);
+  for (const [name, url] of shopWikiImg) add(name, url);
+  pubCatalog = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  return pubCatalog;
+}
+
+function closePubSuggest(immediate = false) {
+  const cur = pubSuggest;
+  pubSuggest = null;
+  if (!cur?.el) return;
+  if (cur.el._closeTimer) { clearTimeout(cur.el._closeTimer); cur.el._closeTimer = null; }
+  if (immediate || !motionEnabled()) { cur.el.remove(); return; }
+  cur.el.classList.remove('is-pop-in');
+  void cur.el.offsetWidth;
+  cur.el.classList.add('is-closing');
+  cur.el._closeTimer = setTimeout(() => cur.el.remove(), motionDuration(110) + 20);
+}
+
+// 依据窗口与输入框位置决定候选窗口尺寸、行列数与上下方向；最左侧显示物品图片
+function renderPubSuggest(input) {
+  closePubSuggest(true);
+  if (!pubMask || !input) return;
+  const q = input.value.trim().toLowerCase();
+  if (!q) return;
+  const hits = getPubCatalog()
+    .filter((it) => it.name.toLowerCase().includes(q))
+    .sort((a, b) => (Number(a.name.toLowerCase().startsWith(q)) - Number(b.name.toLowerCase().startsWith(q)))
+      || (a.name.length - b.name.length) || a.name.localeCompare(b.name, 'zh-CN'));
+  if (!hits.length) return;
+
+  const rect = input.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const maxW = Math.min(Math.max(Math.min(rect.width, 460), Math.min(280, vw - 24)), vw - 24);
+  const spaceBelow = vh - rect.bottom - 14;
+  const spaceAbove = rect.top - 14;
+  const above = spaceAbove > spaceBelow;
+  const maxH = Math.min(380, Math.max(150, (above ? spaceAbove : spaceBelow) - 8));
+  const cols = Math.max(1, Math.min(4, Math.floor((maxW + 8) / (152 + 8))));
+  const shown = hits.slice(0, 400);
+
+  const pop = document.createElement('div');
+  pop.className = 'pub-suggest';
+  pop.style.width = `${maxW}px`;
+  pop.style.maxHeight = `${maxH}px`;
+  pop.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  if (above) pop.style.bottom = `${Math.round(vh - rect.top + 6)}px`;
+  else pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+  pop.style.left = `${Math.round(Math.max(12, Math.min(rect.left, vw - maxW - 12)))}px`;
+  pop.innerHTML = shown.map((it, i) => `<button class="pub-suggest-item" type="button" data-pub-suggest="${i}" title="${esc(it.name)}">
+      <span class="ps-thumb">${it.iconUrl ? `<img src="${esc(it.iconUrl)}" alt="" referrerpolicy="no-referrer">` : icon('tag', 16)}</span>
+      <span class="ps-body"><b class="ps-name">${esc(it.name)}</b>${it.category ? `<i class="ps-cat">${esc(it.category)}</i>` : ''}</span>
+    </button>`).join('');
+  pubMask.appendChild(pop);
+  pubSuggest = { el: pop, input, items: shown };
+
+  const missing = shown.filter((it) => !it.iconUrl).map((it) => it.name);
+  if (missing.length) {
+    fetchWikiFileImages(missing.slice(0, 40)).then((map) => {
+      if (pubSuggest?.el !== pop) return;
+      for (const it of shown) if (!it.iconUrl && map.has(it.name)) it.iconUrl = map.get(it.name);
+      pop.querySelectorAll('.pub-suggest-item').forEach((el, i) => {
+        const it = shown[i];
+        const thumb = el.querySelector('.ps-thumb');
+        if (it.iconUrl && thumb && !thumb.querySelector('img')) thumb.innerHTML = `<img src="${esc(it.iconUrl)}" alt="" referrerpolicy="no-referrer">`;
+      });
+    }).catch(() => { /* 忽略补图失败 */ });
+  }
+}
+
+// 数量 = 要卖几样东西，按数量生成同个数物品输入框；删除某个框会同步回数量
+function syncPubSlots(count) {
+  const wrap = pubMask?.querySelector('[data-pub-items-wrap]');
+  const countEl = pubMask?.querySelector('[data-pub-count]');
+  if (!wrap) return;
+  const n = Math.max(1, Math.min(PUB_MAX_ITEMS, Math.floor(Number(count) || 1)));
+  if (countEl) countEl.value = String(n);
+  const existing = [...wrap.querySelectorAll('[data-pub-item-input]')].map((el) => el.value);
+  if (wrap.childElementCount === n) return;
+  closePubSuggest();
+  wrap.innerHTML = Array.from({ length: n }, (_, i) => `<div class="pub-item-slot">
+      <label>物品 <span class="num">${i + 1}</span></label>
+      <div class="pub-item-row">
+        <input class="input pub-item-input" data-pub-item-input type="text" value="${esc(existing[i] || '')}" placeholder="输入名称自动匹配物品" autocomplete="off">
+        <button class="pub-item-del" type="button" data-pub-item-del="${i}" title="移除该输入框" ${n <= 1 ? 'disabled' : ''}>${icon('close', 14)}</button>
+      </div>
+    </div>`).join('');
+}
+
+function renderPubTemplates() {
+  const list = pubMask?.querySelector('[data-pub-tpl-list]');
+  if (!list) return;
+  const data = loadPubTemplates();
+  const chips = [];
+  if (data.last?.star) {
+    chips.push(`<span class="pub-tpl-chip"><button class="chip" type="button" data-pub-tpl-apply="last" title="套用上次使用的星空码 ${esc(data.last.star)}">最近 · ${esc(data.last.star)}</button></span>`);
+  }
+  for (const t of (data.list || [])) {
+    const id = esc(t.id);
+    chips.push(`<span class="pub-tpl-chip"><button class="chip" type="button" data-pub-tpl-apply="${id}" title="套用模板：${esc(t.title)}">${esc(t.title)}</button><button class="pub-tpl-x" type="button" data-pub-tpl-del="${id}" aria-label="删除模板">${icon('close', 11)}</button></span>`);
+  }
+  list.innerHTML = chips.length ? chips.join('') : '<span class="pub-tpl-empty muted">保存一次后即可一键套用星空码等信息</span>';
+}
+
+function applyPubTemplate(key) {
+  if (!pubMask) return;
+  const data = loadPubTemplates();
+  const t = key === 'last' ? data.last : (data.list || []).find((x) => x.id === key);
+  if (!t) return;
+  closePubSuggest();
+  const set = (sel, v) => { const el = pubMask.querySelector(sel); if (el) el.value = v || ''; };
+  set('[data-pub-star]', t.star);
+  set('[data-pub-name]', t.name);
+  set('[data-pub-miyoushe]', t.miyoushe);
+  set('[data-pub-items]', t.batch);
+  const n = Math.max(1, Math.min(PUB_MAX_ITEMS, Number(t.count) || (t.items || []).length || 1));
+  syncPubSlots(n);
+  pubMask.querySelectorAll('[data-pub-item-input]').forEach((el, i) => { el.value = t.items?.[i] || ''; });
+  toast(`已套用模板${t.title ? '：' + t.title : ''}`, 'ok');
+}
+
+function savePubTemplate(title) {
+  if (!pubMask) return;
+  const form = pubFormData();
+  if (!form.star) { toast('请先填写 8 位星空码再保存模板'); return; }
+  const name = String(title || form.name || form.star).trim().slice(0, 16) || form.star;
+  const data = loadPubTemplates();
+  const tpl = { id: `t${Date.now().toString(36)}`, title: name, star: form.star, name: form.name, miyoushe: form.miyoushe, count: form.count, items: form.items, batch: form.batch, at: Date.now() };
+  data.list = [tpl, ...(data.list || []).filter((x) => !(x.star === form.star && x.title === name))].slice(0, 12);
+  data.last = { star: form.star, name: form.name, miyoushe: form.miyoushe, count: form.count, items: form.items, batch: form.batch };
+  savePubTemplates(data);
+  renderPubTemplates();
+  toast(`已保存模板「${name}」`, 'ok');
+}
+
 function closePublish(immediate = false) {
   if (!pubMask) return;
+  closePubSuggest(true);
   const el = pubMask;
   pubMask = null;
   document.removeEventListener('keydown', pubKeydown, true);
   if (immediate) { el.remove(); return; }
   el.classList.add('is-closing');
-  setTimeout(() => el.remove(), 220);
+  setTimeout(() => el.remove(), motionDuration(180) + 40);
 }
 
 function pubKeydown(e) {
-  if (pubMask && e.key === 'Escape') { e.preventDefault(); closePublish(); }
+  if (pubMask && e.key === 'Escape') {
+    if (pubSuggest) { e.preventDefault(); closePubSuggest(); return; }
+    e.preventDefault(); closePublish();
+  }
 }
 
 function openShopPublish() {
@@ -1253,9 +1961,19 @@ function openShopPublish() {
   pubMask.innerHTML = `<div class="code-deck pub-deck" role="dialog" aria-modal="true" aria-label="发布格连商店商品">
       <header class="deck-head">
         <div class="deck-head-info"><span class="tag tag-primary">发布</span><strong class="deck-head-name">发布格连商店商品</strong></div>
-        <button class="deck-close" type="button" data-pub-close aria-label="关闭">${icon('close', 16)}</button>
+        <button class="deck-close" type="button" data-pub-close aria-label="返回">${icon('arrowLeft', 16)}<span>返回</span></button>
       </header>
       <div class="pub-body">
+        <div class="pub-tpl-bar">
+          <span class="pub-tpl-label">${icon('star', 13)}模板</span>
+          <div class="pub-tpl-list" data-pub-tpl-list></div>
+          <button class="btn btn-sm" type="button" data-pub-tpl-save>${icon('check', 13)}存为模板</button>
+        </div>
+        <div class="pub-tpl-editor" data-pub-tpl-editor hidden>
+          <input class="input" data-pub-tpl-name type="text" maxlength="16" placeholder="模板名称，如 我的星空码" autocomplete="off">
+          <button class="btn btn-sm btn-primary" type="button" data-pub-tpl-confirm>保存</button>
+          <button class="btn btn-sm" type="button" data-pub-tpl-cancel>取消</button>
+        </div>
         <div class="field"><label>星空码 <i class="req">*</i></label>
           <input class="input pub-star" data-pub-star type="text" maxlength="8" placeholder="你的 8 位星空码，如 AB12CD34" autocomplete="off" spellcheck="false"></div>
         <div class="field"><label>昵称 <span class="muted">（选填，15 字以内）</span></label>
@@ -1265,10 +1983,11 @@ function openShopPublish() {
             <button class="chip is-active" type="button" data-pub-mode="single">单个物品</button>
             <button class="chip" type="button" data-pub-mode="batch">批量（一行一个）</button>
           </div></div>
-        <div class="field" data-pub-single><label>物品名称</label>
-          <input class="input" data-pub-item type="text" placeholder="要发布的物品名称，如 小麦" autocomplete="off"></div>
-        <div class="field" data-pub-count-field><label>数量</label>
-          <input class="input" data-pub-count type="number" min="1" value="1"></div>
+        <div data-pub-single>
+          <div class="field"><label>数量 <span class="muted">（要卖几样东西）</span></label>
+            <input class="input" data-pub-count type="number" min="1" max="${PUB_MAX_ITEMS}" value="1"></div>
+          <div class="pub-items-wrap" data-pub-items-wrap></div>
+        </div>
         <div class="field" data-pub-batch hidden><label>物品列表 <span class="muted">（每行一个，最多 30 个）</span></label>
           <textarea class="input" data-pub-items rows="5" placeholder="小麦&#10;玉米&#10;草莓"></textarea></div>
         <div class="field"><label>米游社帖子链接 <span class="muted">（选填）</span></label>
@@ -1281,41 +2000,54 @@ function openShopPublish() {
       </footer>
     </div>`;
   document.body.appendChild(pubMask);
+  syncPubSlots(1);
+  renderPubTemplates();
   pubMask.addEventListener('click', (e) => { if (e.target === pubMask) closePublish(); });
+  // 弹层滚动时让候选窗口跟随输入框，而不是误关（点输入框触发的自动滚动也会走这里）
+  pubMask.addEventListener('scroll', () => {
+    if (!pubSuggest?.input?.isConnected) return;
+    const pop = pubSuggest.el;
+    const rect = pubSuggest.input.getBoundingClientRect();
+    const vh = window.innerHeight;
+    if (pop.style.bottom !== '') pop.style.bottom = `${Math.round(vh - rect.top + 6)}px`;
+    else pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+  }, true);
   document.addEventListener('keydown', pubKeydown, true);
   pubMask.querySelector('[data-pub-star]')?.focus();
 }
 
 async function submitPublish() {
   if (!pubMask || pubMask.dataset.busy === '1') return;
-  const star = (pubMask.querySelector('[data-pub-star]')?.value || '').trim().toUpperCase();
-  const name = (pubMask.querySelector('[data-pub-name]')?.value || '').trim();
-  const mode = pubMask.dataset.mode || 'single';
-  if (!/^[A-Z0-9]{8}$/.test(star)) { toast('发布失败：请填写 8 位星空码'); return; }
-  if (name.length > 15) { toast('发布失败：昵称需在 15 字以内'); return; }
+  const form = pubFormData();
+  if (!/^[A-Z0-9]{8}$/.test(form.star)) { toast('发布失败：请填写 8 位星空码'); return; }
+  if (form.name.length > 15) { toast('发布失败：昵称需在 15 字以内'); return; }
   const btn = pubMask.querySelector('[data-pub-submit]');
   try {
     pubMask.dataset.busy = '1';
     if (btn) btn.disabled = true;
-    if (mode === 'batch') {
-      const lines = (pubMask.querySelector('[data-pub-items]')?.value || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (form.mode === 'batch') {
+      const lines = form.batch.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 30);
       if (!lines.length) { toast('发布失败：请至少填写一个物品名称'); return; }
-      await publishShopBatch({ starCode: star, authorName: name, itemNames: lines.slice(0, 30) });
+      for (const itemName of lines) {
+        await publishShopItem({ starCode: form.star, authorName: form.name, itemName, itemCount: 1, miyoushePost: form.miyoushe });
+      }
     } else {
-      const itemName = (pubMask.querySelector('[data-pub-item]')?.value || '').trim();
-      const count = Math.max(1, Math.floor(Number(pubMask.querySelector('[data-pub-count]')?.value) || 1));
-      const miyoushe = (pubMask.querySelector('[data-pub-miyoushe]')?.value || '').trim();
-      if (!itemName) { toast('发布失败：请填写物品名称'); return; }
-      await publishShopItem({ starCode: star, authorName: name, itemName, itemCount: count, miyoushePost: miyoushe });
+      if (!form.items.length) { toast('发布失败：请至少填写一个物品名称'); return; }
+      for (let i = 0; i < form.items.length; i += 1) {
+        await publishShopItem({ starCode: form.star, authorName: form.name, itemName: form.items[i], itemCount: 1, miyoushePost: i === 0 ? form.miyoushe : '' });
+      }
     }
+    // 发布成功即记住本次星空码等信息，下次打开可直接套用
+    const data = loadPubTemplates();
+    data.last = { star: form.star, name: form.name, miyoushe: form.miyoushe, count: form.count, items: form.items, batch: form.batch };
+    savePubTemplates(data);
     toast('发布成功！', 'ok');
     toast('可到「格连商店」页直接联系对方');
     closePublish();
   } catch (err) {
     toast(`发布失败：${err?.message || err}`);
   } finally {
-    pubMask.dataset.busy = '0';
-    if (btn) btn.disabled = false;
+    if (pubMask) { pubMask.dataset.busy = '0'; const b = pubMask.querySelector('[data-pub-submit]'); if (b) b.disabled = false; }
   }
 }
 
@@ -1440,77 +2172,359 @@ async function mountRankingPage() {
   }
 }
 
-// ===== 蓝图 / 地图（布谷终端公开接口，接入数据后自绘 UI，图片走代理直用原站素材） =====
-const BP_SORTS = [['latest', '最新'], ['likes', '点赞最多'], ['copies', '使用最多']];
-let bpItems = []; // 最近一次列表缓存，供详情弹层取数
+// ===== 星海地图（BWiki 星海地图图标 + 推拉双栏岛屿/图鉴详情 + 稀有度与特产标注） =====
+const ISLET_KIND = {
+  seafish: ['海鱼', 'k-sea', 'seafish'], fish: ['河鱼', 'k-river', 'fish'], mixfish: ['河海鱼', 'k-mix', 'spfish'],
+  insect: ['昆虫', 'k-insect', 'insect'], tide: ['拾潮', 'k-tide', 'tide'], ore: ['矿石', 'k-ore', 'ore'],
+  crop: ['作物', 'k-crop', 'crop'], special: ['特产', 'k-special', 'special'], tidal: ['潮汐星', 'k-tidal', 'tidal'],
+};
+const MAP_ART = (id) => xbgdImg(`https://xbgdtool.com/starsea-art/map-${id}.webp`);
+const STARSEA_ICON = (key) => new URL(`../img/starsea/${key}.png`, import.meta.url).href;
+const NEIGHBOR_AVATAR = (name) => new URL(`../img/neighbors/${name}.png`, import.meta.url).href;
+const RARITY_NAMES = { 1: '白色', 3: '蓝色', 4: '紫色', 5: '金色', 6: '奇迹' };
+const SHOP_QUALITY_R = { 白色: 1, 蓝色: 3, 紫色: 4, 金色: 5 };
+const RARITY_RANK = (r) => ({ 1: 1, 3: 3, 4: 4, 5: 5, 6: 6 }[r] || 0);
 
-function bpKindLabel(kind) { return kind === 'map' ? '地图' : '蓝图'; }
+let starseaData = null;
+let codexData = null;
+let starseaIcons = null;
+let neighborsData = null;
+let itemImagesData = null;
+let shopQualityIndex = null;
+let rarObserver = null;
 
-function bpCard(it, kind) {
-  const tags = (it.tags || []).slice(0, 3);
-  const img = xbgdImg(it.thumb || it.img);
-  return `<button class="bp-card" type="button" data-bp-open="${esc(it.id)}" title="${esc(it.title)}">
-    <span class="bp-cover"><img src="${esc(img)}" alt="${esc(it.title)}" loading="eager"><i class="bp-kind">${esc(bpKindLabel((it.pm || {}).kind) || bpKindLabel(kind))}</i></span>
-    <span class="bp-body">
-      <strong class="bp-title">${esc(it.title)}</strong>
-      <span class="bp-author">${icon('users', 12)}${esc(it.author || '匿名种星人')}</span>
-      ${tags.length ? `<span class="bp-tags">${tags.map((tg) => `<i>${esc(tg)}</i>`).join('')}</span>` : ''}
-      <span class="bp-stats num">
-        <span title="被使用次数">${icon('download', 12)}${Number(it.copies) || 0}</span>
-        <span title="浏览">${icon('eye', 12)}${Number(it.views) || 0}</span>
-        <span title="点赞">${icon('check', 12)}${Number(it.likes) || 0}</span>
-      </span>
-    </span>
+async function ensureMapExtras() {
+  const load = async (file, cur) => cur ?? (await (await fetch(new URL(file, import.meta.url))).json());
+  const [c, ic, nb, imgs] = await Promise.all([
+    load('codex.json', codexData), load('starsea-icons.json', starseaIcons),
+    load('neighbors.json', neighborsData), load('item-images.json', itemImagesData),
+  ]);
+  codexData = c; starseaIcons = ic; neighborsData = nb; itemImagesData = imgs;
+  for (const [name, url] of Object.entries(imgs || {})) if (!shopWikiImg.has(name)) shopWikiImg.set(name, url);
+  document.querySelectorAll('[data-rarDone]').forEach((el) => { delete el.dataset.rarDone; delete el.dataset.rarity; });
+  paintRarityMarks();
+  return { codex: c, icons: ic, neighbors: nb, images: imgs };
+}
+
+// 稀有度仅标注材料类物品：植物 / 食物（菜肴）/ 生物（鱼、昆虫、海岸生物）与采集材料；
+// 服饰、家具、饰品、装饰等不显示稀有度标识
+const MATERIAL_CATS = new Set([
+  '植株', '绿植', '环境植物', '花', '作物', '种子', '采集物', '采摘材料',
+  '菜肴', '水生生物', '海岸生物', '陆生生物',
+]);
+let shopCatIndex = null;
+let shopCatIndexSize = -1;
+function shopCategoryOf(name) {
+  const total = (state.shop?.items?.length || 0) + (state.shop?.extraItems?.length || 0);
+  if (!shopCatIndex || shopCatIndexSize !== total) {
+    shopCatIndex = {};
+    shopCatIndexSize = total;
+    for (const it of [...(state.shop?.items || []), ...(state.shop?.extraItems || [])]) {
+      if (it.category && !shopCatIndex[it.itemName]) shopCatIndex[it.itemName] = it.category;
+    }
+  }
+  return shopCatIndex[name] || '';
+}
+function isMaterialItem(name) {
+  if (!name) return false;
+  return MATERIAL_CATS.has(codexData?.c?.[name] || shopCategoryOf(name));
+}
+
+function itemRarity(name) {
+  if (!name || !isMaterialItem(name)) return 0;
+  if (codexData?.r?.[name]) return codexData.r[name];
+  if (!shopQualityIndex) {
+    shopQualityIndex = {};
+    for (const it of [...(state.shop?.items || []), ...(state.shop?.extraItems || [])]) {
+      if (it.quality && !shopQualityIndex[it.itemName]) shopQualityIndex[it.itemName] = SHOP_QUALITY_R[it.quality] || 0;
+    }
+  }
+  return shopQualityIndex[name] || 0;
+}
+function itemSpecials(name) { return codexData?.s?.[name] || []; }
+function rarityPill(name) {
+  const r = itemRarity(name);
+  return r ? `<span class="rarity-pill r${r}" data-rarity="${r}">${RARITY_NAMES[r]}</span>` : '';
+}
+function specialPill(name, islands = null) {
+  const list = islands || itemSpecials(name);
+  return list.length ? `<span class="special-pill" title="特产星屿：${esc(list.join('、'))}">特产</span>` : '';
+}
+// 稀有度统一用彩色背景 + 文字呈现，不再生成任何彩色圆点
+function rarityAttr(name) {
+  const r = itemRarity(name);
+  return r ? ` data-rarity="${r}"` : '';
+}
+
+// 全站通用：为带稀有度/特产标记的物品图标套稀有度背景色与特产角标
+function markRarityIcon(el, name, opts = {}) {
+  if (!el || !name) return;
+  if (el.dataset.rarDone) return;
+  el.dataset.rarDone = name;
+  el.querySelector(':scope > .rarity-dot')?.remove();
+  el.querySelector(':scope > .special-flag')?.remove();
+  const r = itemRarity(name);
+  if (r) {
+    el.dataset.rarity = String(r);
+    if (!opts.skipTitle) el.title = [name, RARITY_NAMES[r]].join(' · ');
+  }
+  const sp = itemSpecials(name);
+  if (sp.length && !opts.noFlag) {
+    const flag = document.createElement('em');
+    flag.className = 'special-flag';
+    flag.textContent = '特产';
+    flag.title = `特产星屿：${sp.join('、')}`;
+    el.appendChild(flag);
+    if (!opts.skipTitle) el.title = [el.title || name, `特产：${sp.join('、')}`].join(' · ');
+  }
+}
+function paintRarityMarks(root = document) {
+  const sels = '.item-thumb, .ps-thumb, .ic-img, .deck-img-wrap, .sr-fact-item';
+  root.querySelectorAll(sels).forEach((el) => {
+    const host = el.closest('[data-group], [data-map-item], .pub-suggest-item');
+    let name = el.dataset.rarityName || host?.dataset.group || host?.dataset.mapItem || '';
+    if (!name) name = el.querySelector('.ps-name, .deck-item-name, .type-row-name, em:not(.special-flag)')?.textContent?.trim()
+      || host?.querySelector('.ps-name, .deck-item-name, .type-row-name, em:not(.special-flag)')?.textContent?.trim() || '';
+    if (!name || el.dataset.rarDone) return;
+    markRarityIcon(el, name, { noFlag: el.classList.contains('ic-img') });
+  });
+}
+function startRarityObserver() {
+  if (rarObserver) return;
+  rarObserver = new MutationObserver(() => paintRarityMarks());
+  rarObserver.observe(document.body, { childList: true, subtree: true });
+}
+
+// ---- 星屿物品图片（BWiki 图鉴同名图回退） ----
+async function ensureMapImgs(names) {
+  const missing = [...new Set((names || []).filter((n) => n && !shopWikiImg.has(n) && !shopIconTried.has(n)))];
+  if (!missing.length) return;
+  missing.forEach((n) => shopIconTried.add(n));
+  try {
+    const map = await fetchWikiFileImages(missing);
+    for (const [name, url] of map) shopWikiImg.set(name, url);
+    for (const n of missing) if (!shopWikiImg.has(n)) shopIconTried.delete(n);
+  } catch {
+    for (const n of missing) shopIconTried.delete(n);
+  }
+  if (state.section === 'maps') paintMapItems();
+}
+function mapItemImg(name) { return shopWikiImg.get(name) || itemImagesData?.[name] || ''; }
+function paintMapItems() {
+  document.querySelectorAll('[data-map-item]').forEach((el) => {
+    const name = el.getAttribute('data-map-item');
+    const box = el.querySelector('.ic-img') || el;
+    const url = mapItemImg(name);
+    if (url && !box.querySelector('img')) {
+      box.querySelector('.isle-chip-ico')?.remove();
+      const im = document.createElement('img');
+      im.src = url; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+      box.prepend(im);
+    }
+    markRarityIcon(box, name, { noFlag: box.classList.contains('ic-img') });
+  });
+}
+function isletItemChip(name, island) {
+  const img = mapItemImg(name);
+  const sp = itemSpecials(name);
+  const isSpecial = island ? sp.includes(island) : sp.length > 0;
+  return `<button class="isle-chip" type="button" data-map-item="${esc(name)}" title="${esc(name)}">
+    <span class="ic-img"${rarityAttr(name)}>${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="isle-chip-ico">${icon('tag', 16)}</span>`}</span>
+    <em>${esc(name)}</em>
+    ${isSpecial ? '<span class="special-pill">特产</span>' : ''}
   </button>`;
 }
 
-function renderBpShell(title, sub) {
-  return `<div class="bp-view">
-    <div class="page-head"><h1 class="page-title">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p></div>
-    <div class="row section" style="justify-content:space-between">
-      <div class="chips chip-seg">${BP_SORTS.map(([id, label]) => `<button class="chip ${state.bpSort === id ? 'is-active' : ''}" type="button" data-bp-sort="${id}">${esc(label)}</button>`).join('')}</div>
-      <div class="search-box" style="width:250px;height:34px">${icon('search', 15)}<input id="bp-query" type="search" value="${esc(state.bpQuery)}" placeholder="搜索标题 / 作者 / 标签" aria-label="搜索蓝图作品" style="font-size:12px"></div>
+// ---- 推荐随行友邻：按岛屿玩法匹配，初遇友邻优先 ----
+function recommendedNeighbors(it, region) {
+  const all = Object.entries(neighborsData || {}).map(([name, skills]) => ({ name, skills }));
+  const first = new Set(region?.firstEncounters || []);
+  const want = it?.skill || '';
+  return all.map((n) => {
+    const match = n.skills.find((s) => s.skill === want);
+    const score = (first.has(n.name) ? 2 : 0) + (match ? (match.expert ? 3 : 1) : 0) + n.skills.filter((s) => s.expert).length * 0.2;
+    return { ...n, match, score };
+  }).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'zh-CN')).slice(0, 6);
+}
+function neighborCardHtml(n) {
+  return `<div class="neighbor-card${n.match?.expert ? ' is-expert' : ''}">
+    <span class="neighbor-avatar"><img src="${NEIGHBOR_AVATAR(encodeURIComponent(n.name))}" alt="${esc(n.name)}" loading="lazy" referrerpolicy="no-referrer"></span>
+    <span class="neighbor-body"><b>${esc(n.name)}</b><small>${esc(n.match ? (n.match.expert ? `${n.match.skill} · 专家` : n.match.skill) : (n.skills[0]?.skill || '随行'))}</small></span>
+  </div>`;
+}
+
+// ---- 推拉双栏：岛屿详情（左推）与图鉴详情（右侧弹出） ----
+function isletIconKey(it) { return starseaIcons?.[it.name]?.icon || ISLET_KIND[it.kind]?.[2] || 'special'; }
+function isletKindClass(it) { return ISLET_KIND[it.kind]?.[1] || 'k-special'; }
+
+function renderIslandColumn(it, region) {
+  const kind = ISLET_KIND[it.kind] || [it.kind || '岛屿', '', 'special'];
+  const groups = [
+    ['特产', it.specialties || []],
+    ['花木与果实', [...(it.plants || []), ...(it.flowers || [])]],
+    ['可捕获生物', it.creatures || []],
+  ].filter(([, arr]) => arr.length);
+  const tiers = (it.tiers || []).map((t) => `<span class="isle-tier"><b>${esc(t.label)}</b><i>${Number(t.pct)}%${t.pity ? ` · 保底 ${t.pity}` : ''}</i></span>`).join('');
+  const neighbors = recommendedNeighbors(it, region);
+  return `<div class="starsea-col-head">
+      <button class="col-back" type="button" data-island-back>${icon('arrowLeft', 15)}返回地图</button>
+      <div class="col-title-wrap">
+        <span class="island-icon-badge ${isletKindClass(it)}"><img src="${STARSEA_ICON(isletIconKey(it))}" alt="" referrerpolicy="no-referrer"></span>
+        <span class="col-title-text"><strong>${esc(it.name)}</strong><small>${esc(region?.short || region?.name || '')} · ${esc(kind[0])}${it.skill ? ` · ${esc(it.skill)}` : ''}${it.stars >= 3 ? ' · ★ 能量星屿' : ''}${it.late ? ' · 探索解锁' : ''}</small></span>
+      </div>
     </div>
-    <div id="bp-panel">${tradeSkeleton('作品列表')}</div>
-    ${tradeSourceBar('布谷终端 · 谷地工坊', 'https://xbgdtool.com/planet/')}
-  </div>`;
+    <div class="starsea-col-body">
+      ${tiers ? `<section class="islet-group"><h3>宝箱丰饶度</h3><div class="isle-tiers">${tiers}</div></section>` : ''}
+      ${groups.map(([label, arr]) => `<section class="islet-group"><h3>${esc(label)} <span class="num muted">${arr.length}</span></h3><div class="isle-chips isle-chips-lg">${arr.map((n) => isletItemChip(n, it.name)).join('')}</div></section>`).join('')}
+      <section class="islet-group"><h3>推荐随行友邻 <span class="num muted">${esc(it.skill || '星海')}加成</span></h3>
+        <div class="neighbor-grid">${neighbors.map(neighborCardHtml).join('')}</div></section>
+      <p class="islet-hint">点击任意物品可在右侧展开详细图鉴</p>
+    </div>`;
 }
 
-// ===== 蓝图：改回内嵌网页（布谷终端 · 谷地工坊 planet 页；桌面端与安卓端均已放行内嵌头） =====
-const PLANET_EMBED_URL = 'https://xbgdtool.com/planet/';
-function renderBlueprintsPage() {
-  return `<div class="embed-view">
-    <div class="page-head"><h1 class="page-title">蓝图</h1><p class="page-sub">布谷终端 · 谷地工坊星球蓝图与作品地图（内嵌网页）</p></div>
-    <div class="planet-embed"><iframe src="${PLANET_EMBED_URL}" title="布谷终端 · 谷地工坊" referrerpolicy="no-referrer" allow="clipboard-read; clipboard-write; fullscreen"></iframe></div>
-    <div class="notice-bar">${icon('info', 16)}<span>内容由 <a href="${PLANET_EMBED_URL}" target="_blank" rel="noopener noreferrer" style="color:var(--primary-ink)">布谷终端 · 谷地工坊${icon('external', 12)}</a> 提供，可直接在内嵌页面浏览与检索蓝图，登录与实时联机功能请在终端内完成。</span></div>
-  </div>`;
+function islandOccurrences(name) {
+  const out = [];
+  for (const r of starseaData?.regions || []) {
+    for (const it of r.islets || []) {
+      if ([...(it.specialties || []), ...(it.plants || []), ...(it.flowers || []), ...(it.creatures || [])].includes(name)) out.push({ name: it.name, id: it.id, zone: r.id });
+    }
+  }
+  return out;
+}
+function renderCodexColumn(name, island) {
+  const img = mapItemImg(name);
+  const sp = itemSpecials(name);
+  const cat = codexData?.c?.[name] || '';
+  const obtain = codexData?.g?.[name] || '';
+  const places = islandOccurrences(name);
+  const related = island ? [...(island.plants || []), ...(island.flowers || [])].filter((n) => n !== name).slice(0, 8) : [];
+  return `<div class="starsea-col-head">
+      <button class="col-back" type="button" data-codex-back>${icon('arrowLeft', 15)}返回${esc(island?.name || '星屿')}</button>
+      <span class="codex-head-tag">详细图鉴</span>
+    </div>
+    <div class="starsea-col-body">
+      <div class="codex-hero">
+        <div class="codex-hero-img"${rarityAttr(name)}>${img ? `<img src="${esc(img)}" alt="${esc(name)}" referrerpolicy="no-referrer">` : `<span>${icon('tag', 42)}</span>`}</div>
+        <div class="codex-hero-main">
+          <h2>${esc(name)}</h2>
+          <div class="codex-badges">${rarityPill(name)}${sp.length ? specialPill(name) : ''}${cat ? `<span class="codex-cat">${esc(cat)}</span>` : ''}</div>
+          ${sp.length ? `<p class="codex-spec-line">特产星屿：${esc(sp.join('、'))}</p>` : ''}
+        </div>
+      </div>
+      <section class="codex-section"><h3>获取与用途</h3><p>${esc(obtain || (places.length ? `星海旅行产出：${places.slice(0, 6).map((p) => p.name).join('、')}` : '详细获取方式请查看 BWiki 图鉴'))}</p></section>
+      ${places.length ? `<section class="codex-section"><h3>出没星屿 <span class="num muted">${places.length}</span></h3><div class="chips">${places.slice(0, 18).map((p) => `<button class="chip" type="button" data-codex-island="${esc(p.id)}" data-codex-zone="${esc(p.zone)}">${esc(p.name)}</button>`).join('')}</div></section>` : ''}
+      ${related.length ? `<section class="codex-section"><h3>同岛产出</h3><div class="isle-chips isle-chips-lg">${related.map((n) => isletItemChip(n, island?.name)).join('')}</div></section>` : ''}
+      <a class="btn btn-sm codex-wiki-link" href="https://wiki.biligame.com/xbgd/${encodeURIComponent(name)}" target="_blank" rel="noopener noreferrer">${icon('external', 14)}查看 BWiki 完整图鉴</a>
+    </div>`;
 }
 
-// ===== 地图页（星屿分布图 + 岛屿图鉴）：数据自布谷终端图鉴包提取的静态快照 =====
-const ISLET_KIND = {
-  seafish: ['海鱼', 'k-sea'], fish: ['河鱼', 'k-river'], mixfish: ['河海鱼', 'k-mix'], insect: ['昆虫', 'k-insect'],
-  tide: ['拾潮', 'k-tide'], ore: ['矿石', 'k-ore'], crop: ['作物', 'k-crop'], special: ['特产', 'k-special'], tidal: ['潮汐星', 'k-tidal'],
-};
-const MAP_ART = (id) => xbgdImg(`https://xbgdtool.com/starsea-art/map-${id}.webp`);
+let stageViewSeq = 0;
+let stageViewTimer = null;
+function stageView(view) {
+  const stage = document.querySelector('.starsea-stage');
+  if (!stage) return;
+  const order = ['list', 'island', 'codex'];
+  const from = order.indexOf(stage.dataset.view || 'list');
+  const to = order.indexOf(view);
+  const changed = from !== to;
+  const forward = to >= from;
+  const seq = ++stageViewSeq;
+  if (stageViewTimer) { clearTimeout(stageViewTimer); stageViewTimer = null; }
+  stage.dataset.view = view;
+  const visible = {
+    list: ['map', 'list'],
+    island: ['map', 'island'],
+    codex: ['island', 'codex'],
+  }[view] || ['map', 'list'];
+  stage.querySelectorAll('.st-pane').forEach((pane) => {
+    const show = visible.includes(pane.dataset.pane);
+    pane.classList.remove('st-pane-in', 'st-pane-out', 'to-right', 'to-left');
+    if (show) {
+      pane.hidden = false;
+      if (changed && motionEnabled()) {
+        void pane.offsetWidth;
+        pane.classList.add('st-pane-in', forward ? 'to-right' : 'to-left');
+      }
+    } else if (changed && motionEnabled() && !pane.hidden) {
+      pane.classList.add('st-pane-out', forward ? 'to-left' : 'to-right');
+      const onEnd = (e) => {
+        if (e.target !== pane || seq !== stageViewSeq) return;
+        pane.removeEventListener('animationend', onEnd);
+        pane.hidden = true;
+        pane.classList.remove('st-pane-out', 'to-left', 'to-right');
+      };
+      pane.addEventListener('animationend', onEnd);
+    } else {
+      pane.hidden = true;
+    }
+  });
+  if (changed && motionEnabled()) {
+    stageViewTimer = setTimeout(() => {
+      stage.querySelectorAll('.st-pane').forEach((pane) => {
+        pane.classList.remove('st-pane-in', 'st-pane-out', 'to-left', 'to-right');
+        if (!visible.includes(pane.dataset.pane)) pane.hidden = true;
+      });
+      stageViewTimer = null;
+    }, motionDuration(170) + 50);
+  }
+  if (window.innerWidth <= 900) {
+    const key = view === 'list' ? 'map' : view;
+    stage.querySelector(`[data-pane="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function selectMapIsland(id) {
+  const stage = document.querySelector('.starsea-stage');
+  const r = (starseaData?.regions || []).find((x) => x.id === state.mapZone) || starseaData?.regions?.[0];
+  const it = (r?.islets || []).find((x) => x.id === id);
+  if (!stage || !it) return;
+  state.mapSel = id;
+  state.mapItem = '';
+  document.querySelectorAll('[data-map-sel]').forEach((el) => el.classList.toggle('is-active', Number(el.dataset.mapSel) === Number(id)));
+  const col = stage.querySelector('[data-pane="island"]');
+  if (col) {
+    col.innerHTML = renderIslandColumn(it, r);
+  }
+  stageView('island');
+  const names = [...(it.specialties || []), ...(it.plants || []), ...(it.flowers || []), ...(it.creatures || [])];
+  paintMapItems();
+  ensureMapImgs(names.slice(0, 40));
+}
+
+function selectMapCodex(name) {
+  const stage = document.querySelector('.starsea-stage');
+  const r = (starseaData?.regions || []).find((x) => x.id === state.mapZone) || starseaData?.regions?.[0];
+  const it = (r?.islets || []).find((x) => x.id === state.mapSel);
+  if (!stage || !name) return;
+  state.mapItem = name;
+  const col = stage.querySelector('[data-pane="codex"]');
+  if (col) {
+    col.innerHTML = renderCodexColumn(name, it);
+  }
+  stageView('codex');
+  paintMapItems();
+  ensureMapImgs([name]);
+}
 
 function renderMapsPage() {
   return `<div class="starsea-view">
-    <div class="page-head"><h1 class="page-title">地图</h1><p class="page-sub">星屿分布与岛屿图鉴 · 接入布谷终端数据自绘呈现</p></div>
-    <div id="starsea-panel">${tradeSkeleton('星屿地图')}</div>
-    ${tradeSourceBar('布谷终端 · 星布终端地图', 'https://xbgdtool.com/')}
+    <div class="page-head"><h1 class="page-title">星海地图</h1><p class="page-sub">星屿分布与岛屿图鉴 · 图标取自 BWiki 星海地图，数据接入星布终端</p></div>
+    <div id="starsea-panel">${tradeSkeleton('星海地图')}</div>
+    ${tradeSourceBar('星布终端 · 星海地图', 'https://xbgdtool.com/')}
   </div>`;
 }
 
 function isletCard(it, selected) {
   const kind = ISLET_KIND[it.kind] || [it.kind || '岛屿', ''];
-  const goods = [...(it.specialties || []), ...(it.plants || [])].slice(0, 4);
+  const goods = [...(it.specialties || []), ...(it.plants || [])];
   const flowers = (it.flowers || []).slice(0, 2);
-  return `<button class="isle-card${selected ? ' is-active' : ''}${it.late ? ' is-late' : ''}" type="button" data-map-sel="${it.id}" data-zone-q="${esc([it.name, ...goods, ...flowers, ...(it.creatures || []), ...(it.specialties || [])].join(' '))}">
-    <span class="isle-card-top"><b>${esc(it.name)}</b>${it.stars >= 3 ? '<i class="isle-star">★ 能量星屿</i>' : ''}${it.late ? '<i class="isle-late">探索解锁</i>' : ''}</span>
+  const chips = [...goods, ...flowers].slice(0, 5).map((n) => isletItemChip(n, it.name)).join('');
+  return `<div class="isle-card${selected ? ' is-active' : ''}${it.late ? ' is-late' : ''}" role="button" tabindex="0" data-map-sel="${it.id}" data-zone-q="${esc([it.name, ...goods, ...flowers, ...(it.creatures || []), ...(it.specialties || [])].join(' '))}">
+    <span class="isle-card-top"><span class="isle-card-ico ${isletKindClass(it)}"><img src="${STARSEA_ICON(isletIconKey(it))}" alt="" referrerpolicy="no-referrer"></span><b>${esc(it.name)}</b>${it.stars >= 3 ? '<i class="isle-star">★ 能量星屿</i>' : ''}${it.late ? '<i class="isle-late">探索解锁</i>' : ''}</span>
     <span class="isle-card-tags"><i class="isle-kind ${kind[1]}">${esc(kind[0])}</i>${it.skill ? `<i class="isle-skill">${esc(it.skill)}</i>` : ''}</span>
-    ${goods.length ? `<span class="isle-card-goods">${goods.map((g) => `<i>${esc(g)}</i>`).join('')}${flowers.map((g) => `<i>${esc(g)}</i>`).join('')}</span>` : ''}
+    ${chips ? `<span class="isle-card-goods">${chips}</span>` : ''}
     ${(it.creatures || []).length ? `<span class="isle-card-meta num">${it.creatures.length} 种生物</span>` : ''}
-  </button>`;
+  </div>`;
 }
 
 async function mountMapsPage() {
@@ -1519,12 +2533,17 @@ async function mountMapsPage() {
   const seq = ++state.sanhaSeq;
   let data;
   try {
-    data = await (await fetch(new URL('starsea-map.json', import.meta.url))).json();
+    [data] = await Promise.all([
+      (await fetch(new URL('starsea-map.json', import.meta.url))).json(),
+      ensureMapExtras(),
+    ]);
   } catch (err) {
     panel.innerHTML = tradeErrorHtml(err);
     return;
   }
   if (seq !== state.sanhaSeq) return;
+  startRarityObserver();
+  starseaData = data;
   if (!state.mapZone || (!data.regions.some((r) => r.id === state.mapZone) && state.mapZone !== 'meet')) state.mapZone = data.regions[0]?.id || '';
   const meet = state.mapZone === 'meet';
   const tabs = `<div class="chips chip-seg section">${data.regions.map((r) => `
@@ -1545,6 +2564,7 @@ async function mountMapsPage() {
               ${(e.neighbors || []).length ? `<span class="isle-card-goods">${e.neighbors.map((n) => `<i>${esc(n.name)}${n.skills?.some((s) => s.expert) ? ' ★' : ''}</i>`).join('')}</span>` : ''}
             </div>`).join('')}</div>
         </section>`).join('')}`;
+    paintRarityMarks(panel);
     return;
   }
   const r = data.regions.find((x) => x.id === state.mapZone) || data.regions[0];
@@ -1552,31 +2572,43 @@ async function mountMapsPage() {
   const open = all.filter((it) => !it.late);
   const late = all.filter((it) => it.late);
   const sel = all.some((it) => it.id === state.mapSel) ? state.mapSel : 0;
-  const marker = (it) => `
-    <button class="isle-marker k-${esc(it.kind)}${it.id === sel ? ' is-active' : ''}${it.late ? ' is-late' : ''}" type="button"
-      data-map-sel="${it.id}" style="left:${it.x}%;top:${it.y}%" title="${esc(it.name)}">
-      <i>${esc(ISLET_KIND[it.kind]?.[0] || '')}</i><b>${esc(it.name)}</b>${it.stars >= 3 ? '<s>★</s>' : ''}
+  const marker = (it) => {
+    const ic = isletIconKey(it);
+    // 岛屿坐标以 BWiki 原版星海地图标注为准（starsea-icons.json）
+    const pos = starseaIcons?.[it.name] || it;
+    return `<button class="isle-marker ${isletKindClass(it)}${it.id === sel ? ' is-active' : ''}${it.late ? ' is-late' : ''}" type="button"
+      data-map-sel="${it.id}" style="left:${pos.x}%;top:${pos.y}%" title="${esc(it.name)}">
+      <i><img src="${STARSEA_ICON(ic)}" alt="" referrerpolicy="no-referrer"></i><b>${esc(it.name)}</b>${it.stars >= 3 ? '<s>★</s>' : ''}
     </button>`;
-  const gate = (g) => `<span class="isle-gate" style="left:${g.x}%;top:${g.y}%" title="${esc(g.label)}">${icon('arrowRight', 12)}<b>${esc(g.label)}</b></span>`;
+  };
+  const gate = (g) => `<span class="isle-gate" style="left:${g.x}%;top:${g.y}%" title="${esc(g.label)}"><img src="${STARSEA_ICON('gate')}" alt="" referrerpolicy="no-referrer"><b>${esc(g.label)}</b></span>`;
+  const station = r.station || [50, 50];
   panel.innerHTML = `${tabs}
     <div class="starsea-meta section">
       <span>${icon('users', 14)}初遇友邻：${(r.firstEncounters || []).map((n) => `<b>${esc(n)}</b>`).join(' · ')}</span>
       <span>${icon('leaf', 14)}常见材料：${(r.common || []).map((n) => `<b>${esc(n)}</b>`).join(' · ')}</span>
       ${r.unlockNote ? `<span class="muted">${icon('info', 13)}${esc(r.unlockNote)}</span>` : ''}
     </div>
-    <div class="starsea-layout section">
-      <div class="starsea-map">
-        <img src="${MAP_ART(r.id)}" alt="${esc(r.short || r.name)} 星图" draggable="false">
-        <span class="isle-station" style="left:${(r.station || [50, 50])[0]}%;top:${(r.station || [50, 50])[1]}%" title="空间站">${icon('home', 12)}<b>空间站</b></span>
-        ${(r.gates || []).map(gate).join('')}
-        ${all.map(marker).join('')}
+    <div class="starsea-stage section" data-view="list">
+      <div class="starsea-map st-pane" data-pane="map" style="aspect-ratio:${Number(r.ratio) || (r.width && r.height ? r.width / r.height : 1.05)}">
+        <div class="starsea-map-canvas" data-map-canvas>
+          <img src="${MAP_ART(r.id)}" alt="${esc(r.short || r.name)} 星图" draggable="false">
+          <span class="isle-station" style="left:${station[0]}%;top:${station[1]}%" title="空间站"><img src="${STARSEA_ICON('station')}" alt="月亮空间站" referrerpolicy="no-referrer"></span>
+          ${(r.gates || []).map(gate).join('')}
+          ${all.map(marker).join('')}
+        </div>
         <div class="starsea-legend">
           <span><i class="dot dot-open"></i>初始开放</span>
           <span><i class="dot dot-late"></i>探索解锁</span>
           <span><i class="dot dot-star"></i>★ 能量星屿</span>
         </div>
+        <div class="starsea-zoom" aria-label="星图缩放">
+          <button type="button" data-map-zoom="in" title="放大" aria-label="放大">+</button>
+          <button type="button" data-map-zoom="out" title="缩小" aria-label="缩小">−</button>
+          <button type="button" data-map-zoom="reset" title="重置视图" aria-label="重置视图">${icon('refresh', 13)}</button>
+        </div>
       </div>
-      <div class="starsea-side">
+      <div class="starsea-side st-pane" data-pane="list">
         <div class="search-box" style="height:34px;margin-bottom:10px">${icon('search', 15)}<input id="map-query" type="search" value="${esc(state.mapQuery || '')}" placeholder="搜星屿、产出或生物" aria-label="搜索岛屿" style="font-size:12px"></div>
         <section class="starsea-group">
           <h3 class="starsea-group-title">${icon('check', 14)}初始开放 <span class="num muted">${open.length} 座</span></h3>
@@ -1587,8 +2619,10 @@ async function mountMapsPage() {
           <div class="isle-grid">${late.map((it) => isletCard(it, it.id === sel)).join('') || '<div class="empty">没有匹配的岛屿</div>'}</div>
         </section>
       </div>
+      <div class="starsea-detail-col st-pane" data-pane="island" hidden></div>
+      <div class="starsea-codex-col st-pane" data-pane="codex" hidden></div>
     </div>
-    <div class="notice-bar section">${icon('info', 14)}<span>岛屿数据与星图素材来自布谷终端（xbgdtool.com），共 ${all.length} 座岛屿；点击地图标记或卡片查看对应岛屿。</span></div>`;
+    <div class="notice-bar section">${icon('info', 14)}<span>岛屿图标与月亮空间站取自 BWiki 星海地图，星图与产出数据来自星布终端（xbgdtool.com）；点击岛屿右侧推出详情，点击物品继续展开图鉴。</span></div>`;
   const qInput = panel.querySelector('#map-query');
   if (qInput) {
     qInput.addEventListener('input', () => {
@@ -1600,214 +2634,11 @@ async function mountMapsPage() {
   panel.querySelectorAll('img[src]').forEach((el) => {
     el.addEventListener('error', () => { try { const base = el.src.split(/_r=\d+/)[0]; el.src = `${base}${base.includes('?') ? '&' : '?'}_r=${Date.now() % 1000000}`; } catch { /* ignore */ } }, { once: true });
   });
-}
-
-function bpFiltered(list, kind) {
-  const rows = list.filter((it) => ((it.pm || {}).kind || '') === kind);
-  if (state.bpSort === 'likes') rows.sort((a, b) => (b.likes || 0) - (a.likes || 0));
-  else if (state.bpSort === 'copies') rows.sort((a, b) => (b.copies || 0) - (a.copies || 0));
-  else rows.sort((a, b) => (b.created || 0) - (a.created || 0));
-  return rows;
-}
-
-async function mountBpPage() {
-  const panel = document.getElementById('bp-panel');
-  if (!panel) return;
-  const kind = state.bpKind;
-  const seq = ++state.sanhaSeq;
-  const qInput = document.getElementById('bp-query');
-  if (qInput) {
-    qInput.addEventListener('input', () => {
-      clearTimeout(qInput._t);
-      qInput._t = setTimeout(() => { state.bpQuery = qInput.value; state.bpPage = 1; mountBpPage(); }, 380);
-    });
-  }
-  try {
-    const q = state.bpQuery.trim();
-    const path = q ? `/v1/blueprints?q=${encodeURIComponent(q)}` : `/v1/blueprints?page=${state.bpPage}`;
-    const d = await xbgdGetCached(path);
-    if (seq !== state.sanhaSeq) return;
-    bpItems = d?.l || [];
-    const rows = bpFiltered(bpItems, kind);
-    const pages = Number(d?.pages) || 1;
-    panel.innerHTML = `
-      <div class="shop-summary section">
-        <span><b class="num">${rows.length}</b>个${esc(bpKindLabel(kind))}作品</span>
-        ${q ? `<span>搜索「${esc(q)}」· 共 <span class="num">${Number(d?.total) || rows.length}</span> 条结果</span>` : `<span>第 <b class="num">${state.bpPage}</b> / <span class="num">${pages}</span> 页 · 站点累计 <span class="num">${Number(d?.total) || 0}</span> 个作品</span>`}
-      </div>
-      <div class="bp-grid">${rows.map((it) => bpCard(it, kind)).join('') || '<div class="empty">没有匹配的作品</div>'}</div>
-      <div class="bp-pager section">
-        <button class="btn btn-sm" type="button" data-bp-page="-1" ${state.bpPage <= 1 || q ? 'disabled' : ''}>上一页</button>
-        <span class="num muted">第 ${state.bpPage} / ${pages} 页</span>
-        <button class="btn btn-sm" type="button" data-bp-page="1" ${state.bpPage >= pages || q ? 'disabled' : ''}>下一页</button>
-      </div>`;
-    panel.querySelectorAll('img[src]').forEach((el) => {
-      el.addEventListener('error', () => { try { el.src = `${el.src.split('&_r=')[0]}&_r=${Date.now() % 1000000}`; } catch { /* ignore */ } }, { once: true });
-      try { window.ImgWhite?.enhance(el); } catch { /* ignore */ }
-    });
-  } catch (err) {
-    if (seq !== state.sanhaSeq) return;
-    panel.innerHTML = tradeErrorHtml(err);
-  }
-}
-
-// 作品详情弹层：2D/3D 可交互地图（缩放/平移）、作品信息与链接、下载与导入、物品清单
-// 布局数据为布谷终端私有格式，材料明细在其客户端解析；此处呈现服务端高清渲染图与列表元数据
-let bpMask = null;
-function closeBpDetail(immediate = false) {
-  if (!bpMask) return;
-  const el = bpMask;
-  bpMask = null;
-  document.removeEventListener('keydown', bpKeydown, true);
-  if (immediate) { el.remove(); return; }
-  el.classList.add('is-closing');
-  setTimeout(() => el.remove(), 220);
-}
-
-function bpKeydown(e) {
-  if (bpMask && e.key === 'Escape') { e.preventDefault(); closeBpDetail(); }
-}
-
-function bpAccordion(title, ic, body, open = false) {
-  return `<details class="bp-acc"${open ? ' open' : ''}>
-    <summary>${icon(ic, 14)}<span>${esc(title)}</span>${icon('chevDown', 13)}</summary>
-    <div class="bp-acc-body">${body}</div>
-  </details>`;
-}
-
-function wireBpViewer(mask) {
-  const stage = mask.querySelector('.bp-stage');
-  const img = mask.querySelector('.bp-stage img');
-  if (!stage || !img) return;
-  let scale = 1, tx = 0, ty = 0, panning = null;
-  const apply = () => {
-    const is3d = stage.dataset.view === '3d';
-    const s = scale * (is3d ? 1.3 : 1);
-    img.style.transform = is3d
-      ? `translate(${tx}px, ${ty}px) scale(${s}) rotateX(46deg)`
-      : `translate(${tx}px, ${ty}px) scale(${scale})`;
-  };
-  const zoom = (f, cx, cy) => {
-    const prev = scale;
-    scale = Math.min(8, Math.max(0.4, scale * f));
-    const k = scale / prev;
-    if (cx !== undefined) {
-      const r = stage.getBoundingClientRect();
-      const px = cx - r.left - r.width / 2;
-      const py = cy - r.top - r.height / 2;
-      tx = px - (px - tx) * k;
-      ty = py - (py - ty) * k;
-    }
-    apply();
-  };
-  stage.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
-  }, { passive: false });
-  stage.addEventListener('pointerdown', (e) => {
-    panning = { x: e.clientX, y: e.clientY, tx, ty };
-    stage.setPointerCapture(e.pointerId);
-    stage.classList.add('is-grabbing');
-  });
-  stage.addEventListener('pointermove', (e) => {
-    if (!panning) return;
-    tx = panning.tx + (e.clientX - panning.x);
-    ty = panning.ty + (e.clientY - panning.y);
-    apply();
-  });
-  const stop = () => { panning = null; stage.classList.remove('is-grabbing'); };
-  stage.addEventListener('pointerup', stop);
-  stage.addEventListener('pointercancel', stop);
-  stage.querySelector('[data-bp-zoom="in"]').addEventListener('click', () => zoom(1.3));
-  stage.querySelector('[data-bp-zoom="out"]').addEventListener('click', () => zoom(1 / 1.3));
-  stage.querySelector('[data-bp-zoom="reset"]').addEventListener('click', () => { scale = 1; tx = 0; ty = 0; apply(); });
-  stage.querySelectorAll('[data-bp-view]').forEach((btn) => btn.addEventListener('click', () => {
-    const v = btn.dataset.bpView;
-    stage.dataset.view = v;
-    stage.querySelectorAll('[data-bp-view]').forEach((b) => b.classList.toggle('is-active', b === btn));
-    scale = 1; tx = 0; ty = 0; apply();
-  }));
-}
-
-function openBpDetail(id) {
-  const it = bpItems.find((x) => x.id === id);
-  if (!it) return;
-  closeBpDetail(true);
-  const pm = it.pm || {};
-  const tags = it.tags || [];
-  const links = pm.links || [];
-  const kindText = esc(bpKindLabel(pm.kind) || '作品');
-  const facts = [
-    pm.w ? `${pm.w} × ${pm.h} 格` : '',
-    pm.objs ? `${Number(pm.objs)} 物件` : '',
-    pm.steps ? `${Number(pm.steps)} 步` : '',
-    `${Number(it.copies) || 0} 人使用`,
-    `${Number(it.views) || 0} 浏览`,
-    `${Number(it.likes) || 0} 点赞`,
-  ].filter(Boolean);
-  const linksBody = links.length
-    ? `<div class="bp-links">${links.map((l) => `<a class="btn btn-sm" href="${esc(l.u)}" target="_blank" rel="noopener noreferrer">${icon('external', 13)}${esc(l.t || '相关链接')}</a>`).join('')}</div>`
-    : '<p class="bp-acc-empty">作者未附加外链</p>';
-  const infoBody = `<div class="bp-facts num">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}
-      ${pm.app ? `<span>客户端 ${esc(pm.app)}</span>` : ''}${pm.ver ? `<span>版本 ${esc(pm.ver)}</span>` : ''}</div>
-    ${(tags.length ? `<div class="bp-tags">${tags.map((tg) => `<i>${esc(tg)}</i>`).join('')}</div>` : '')}
-    ${linksBody}`;
-  const downloadBody = `
-    <div class="bp-links">
-      <a class="btn btn-primary btn-sm" href="https://xbgdtool.com/planet/" target="_blank" rel="noopener noreferrer">${icon('external', 13)}到布谷终端导入该蓝图</a>
-      ${it.title ? `<button class="btn btn-sm" type="button" data-copy="${esc(it.title)}">${icon('copy', 13)}复制作品标题</button>` : ''}
-    </div>
-    <p class="field-hint">蓝图的复制、联机搭建与晒图请在布谷终端客户端登录后完成，此处提供浏览与检索。</p>`;
-  const cost = Number(pm.coins) || 0;
-  bpMask = document.createElement('div');
-  bpMask.className = 'code-deck-mask';
-  bpMask.innerHTML = `<div class="code-deck bp-deck bp-deck-wide" role="dialog" aria-modal="true" aria-label="${esc(it.title)}">
-      <header class="deck-head">
-        <div class="deck-head-info"><span class="tag tag-primary">${kindText}</span><strong class="deck-head-name">${esc(it.title)}</strong></div>
-        <button class="deck-close" type="button" data-bp-close aria-label="关闭">${icon('close', 16)}</button>
-      </header>
-      <div class="bp-detail-body">
-        <div class="bp-detail-left">
-          <div class="bp-stage" data-view="2d">
-            <img src="${esc(xbgdImg(it.img || it.thumb))}" alt="${esc(it.title)}" draggable="false">
-            <div class="bp-stage-bar">
-              <div class="chips chip-seg">
-                <button class="chip is-active" type="button" data-bp-view="2d">2D</button>
-                <button class="chip" type="button" data-bp-view="3d">3D</button>
-              </div>
-              <div class="bp-stage-tools">
-                <button class="bp-tool" type="button" data-bp-zoom="in" title="放大">${icon('plus', 14)}</button>
-                <button class="bp-tool" type="button" data-bp-zoom="out" title="缩小">${icon('minimize', 14)}</button>
-                <button class="bp-tool" type="button" data-bp-zoom="reset" title="重置视图">${icon('refresh', 14)}</button>
-              </div>
-            </div>
-          </div>
-          <div class="bp-cost num">${cost ? `<span>预计花费 <b>${cost}</b> 金币</span>` : ''}${pm.steps ? `<span>建造步骤 ${Number(pm.steps)} 步</span>` : ''}<span>共 ${Number(pm.objs) || 0} 个物件 · 点击地图可拖动，滚轮缩放</span></div>
-          <div class="bp-acc-list">
-            ${bpAccordion('作品信息与链接', 'info', infoBody, true)}
-            ${bpAccordion('下载与导入', 'download', downloadBody, false)}
-          </div>
-        </div>
-        <div class="bp-detail-info">
-          <div class="bp-author">${icon('users', 12)}${esc(it.author || '匿名种星人')}${it.created ? ` · <span class="num">${esc(formatTime(new Date(it.created * 1000)))}</span>` : ''}</div>
-          ${it.desc ? `<p class="bp-desc">${esc(it.desc)}</p>` : '<p class="bp-desc muted">作者没有填写描述。</p>'}
-          <div class="bp-acc-list">
-            ${bpAccordion('物品清单', 'grid', `<div class="bp-facts num">
-                <span>物件 ${Number(pm.objs) || 0} 个</span>
-                <span>占地 ${pm.w || '?'} × ${pm.h || '?'} 格</span>
-                ${cost ? `<span>花费 ${cost} 金币</span>` : ''}
-                ${pm.size ? `<span>蓝图体积 ${(Number(pm.size) / 1024).toFixed(1)} KB</span>` : ''}
-              </div>
-              <p class="field-hint">完整材料明细（每样物品与数量）由布谷终端客户端解析蓝图数据生成，可在其作品页「物品清单」查看。</p>`, true)}
-          </div>
-          <p class="field-hint">作品由 <a href="https://xbgdtool.com/planet/" target="_blank" rel="noopener noreferrer" style="color:var(--primary-ink)">布谷终端 · 谷地工坊${icon('external', 12)}</a> 提供。</p>
-        </div>
-      </div>
-    </div>`;
-  bpMask.addEventListener('click', (e) => { if (e.target === bpMask) closeBpDetail(); });
-  document.body.appendChild(bpMask);
-  document.addEventListener('keydown', bpKeydown, true);
-  wireBpViewer(bpMask);
+  paintRarityMarks(panel);
+  mountMapPanZoom(panel.querySelector('.starsea-map'));
+  const imgNames = [];
+  for (const it of (r?.islets || [])) imgNames.push(...(it.specialties || []), ...(it.plants || []), ...(it.flowers || []));
+  ensureMapImgs(imgNames);
 }
 
 // ===== 星谷社区子板块：星空好友 / 社区活动 / 星球分享 / 邀请码 / 联机组队 =====
@@ -1889,11 +2720,10 @@ async function mountInvitePage() {
 
 function renderPlanetPage() {
   return `<div class="shop-view">
-    <div class="page-head"><h1 class="page-title">星球分享</h1><p class="page-sub">布谷终端 · 玩家星球展示与蓝图分享</p></div>
-    <div class="trade-state" style="padding:40px 16px">${icon('globe', 20)}<span>星球分享与蓝图浏览在布谷终端星球页提供</span>
+    <div class="page-head"><h1 class="page-title">星球分享</h1><p class="page-sub">星布终端 · 玩家星球展示与社区分享</p></div>
+    <div class="trade-state" style="padding:40px 16px">${icon('globe', 20)}<span>星球分享在星布终端星球页提供</span>
       <a class="btn btn-primary btn-sm" href="https://xbgdtool.com/planet/" target="_blank" rel="noopener noreferrer">${icon('external', 14)}打开星球分享</a></div>
     <div class="trade-grid">${[
-      ['蓝图（软件内浏览）', '在软件内直接打开布谷终端星球页', '#blueprints', 'grid'],
       ['星谷社区动态', '查看玩家分享的菜价与动态', '#community', 'globe'],
     ].map(([name, desc, url, ic]) => `
       <a class="tool-card" href="${esc(url)}">
@@ -1958,13 +2788,13 @@ async function mountCommunityPage() {
 }
 
 const TOOLS_LIST = [
-  // 六个布谷终端工具；谷地工坊等内置于布谷终端，此处提供入口（终端内打开）
+  // 六个星布终端工具；谷地工坊等内置于星布终端，此处提供入口（终端内打开）
   ['谷地工坊', '浏览器地图编辑器：先规划再进游戏搭建', 'https://xbgdtool.com/planet/', 'map'],
   ['布谷小调', '星布谷地音乐盒与乐曲工具', 'https://xbgdtool.com/desktop/', 'zap'],
   ['花果布局规划', '花田杂交布局推演助手', 'https://www.taptap.cn/tools/38524', 'leaf'],
   ['地砖画生成器', '用家具地砖拼出像素画', 'https://xbgdtool.com/desktop/', 'grid'],
   ['种星乐事', '种星日常趣事与玩法记录', 'https://xbgdtool.com/desktop/', 'star'],
-  ['布谷终端', '星布谷地玩家全能终端（含全部工具）', 'https://xbgdtool.com/desktop/', 'sliders'],
+  ['星布终端', '星布谷地玩家全能终端（含全部工具）', 'https://xbgdtool.com/desktop/', 'sliders'],
 ];
 
 function renderToolsPage() {
@@ -1979,7 +2809,7 @@ function renderToolsPage() {
   </div>`;
 }
 
-// ===== 安卓端「工具」页：移动端工具聚合入口（星谷交易 / 星谷社区 / 布谷终端 / 图鉴实用工具） =====
+// ===== 安卓端「工具」页：移动端工具聚合入口（星谷交易 / 星谷社区 / 星布终端 / 图鉴实用工具） =====
 const HUB_GROUPS = [
   {
     title: '星谷交易', note: '星光小站 · 公开数据', icon: 'store',
@@ -2004,11 +2834,11 @@ const HUB_GROUPS = [
     ],
   },
   {
-    title: '布谷终端', note: '星布谷地玩家终端', icon: 'sliders',
+    title: '星布终端', note: '星布谷地玩家终端', icon: 'sliders',
     items: [
-      ['蓝图', '谷地工坊内嵌网页', '#blueprints', 'grid', {}],
-      ['地图', '星屿分布与岛屿图鉴', '#maps', 'map', {}],
-      ['社区工具', '布谷终端六件工具', '#tools', 'sliders', {}],
+      ['星海地图', '星屿分布与岛屿图鉴', '#maps', 'map', {}],
+      ['服装试穿', '672 件服饰 / 43 套套装自绘试穿', '#fitting', 'shirt', {}],
+      ['社区工具', '星布终端六件工具', '#tools', 'sliders', {}],
     ],
   },
   {
@@ -2030,7 +2860,7 @@ const HUB_GROUPS = [
 
 function renderHubPage() {
   return `<div class="hub-view">
-    <div class="page-head"><h1 class="page-title">工具</h1><p class="page-sub">星谷交易、星谷社区、布谷终端与实用工具快捷入口</p></div>
+    <div class="page-head"><h1 class="page-title">工具</h1><p class="page-sub">星谷交易、星谷社区、星布终端与实用工具快捷入口</p></div>
     ${HUB_GROUPS.map((g) => `<section class="hub-group">
       <div class="hub-group-head"><h2>${icon(g.icon, 16)}${esc(g.title)}</h2><span>${esc(g.note)}</span></div>
       <div class="hub-grid">${g.items.map(([name, desc, href, ic, extra]) => `<a class="hub-card" href="${esc(href)}" ${extra?.tradeTab ? `data-trade-tab="${esc(extra.tradeTab)}"` : ''}>
@@ -2102,7 +2932,7 @@ function renderGuidesSplit(id) {
         </a>`).join('') || '<div class="home-flat-empty">暂无攻略。</div>'}</div>
     </aside>
     <section class="guides-detail">
-      ${g ? renderGuideDetailBody(g) : '<div class="empty">从左侧选择一篇攻略查看详情。</div>'}
+      ${g ? `<div class="sub-back-row"><button class="back-btn" type="button" data-app-back>${icon('arrowLeft', 15)}返回攻略列表</button></div>${renderGuideDetailBody(g)}` : '<div class="empty">从左侧选择一篇攻略查看详情。</div>'}
     </section>
   </div>`;
 }
@@ -2284,7 +3114,7 @@ function renderFloatSearchShell() {
       <input class="fs-input" data-fs-input type="search" autocomplete="off" enterkeyhint="search" placeholder="搜索图鉴、攻略、物品、星空码…" aria-label="搜索" />
       <button class="fs-clear" type="button" data-fs-clear aria-label="清空" hidden>${icon('close', 13)}</button>
       <button class="fs-btn fs-search-btn" type="button" data-fs-search aria-label="搜索（长按拖动窗口）" title="点击搜索 · 长按拖动">${icon('search', 19)}</button>
-      <button class="fs-btn" type="button" data-fs-expand aria-label="放大为大悬浮窗" title="放大">${icon('expandDiag', 17)}</button>
+      <button class="fs-btn" type="button" data-fs-expand aria-label="切换为手机模式" title="切换为手机模式">${icon('expandDiag', 17)}</button>
       <button class="fs-btn" type="button" data-fs-collapse aria-label="缩小为悬浮球" title="缩小">${icon('collapseDiag', 17)}</button>
       <button class="fs-btn" type="button" data-fs-close aria-label="关闭悬浮窗" title="关闭">${icon('close', 17)}</button>
     </div>
@@ -2375,52 +3205,55 @@ function mountFloatSearch() {
     input.focus();
   });
 
-  // 搜索按钮：点击搜索；长按拖动整个搜索框（用屏幕坐标避免窗口移动反馈导致闪跳）
-  let pressTimer = 0, longPressed = false, dragging = false, lastSX = 0, lastSY = 0, suppressClick = false;
-  const stopDrag = () => {
-    clearTimeout(pressTimer);
-    if (dragging) {
-      dragging = false;
-      searchBtn.classList.remove('is-dragging');
-    }
-    longPressed = false;
-  };
-  searchBtn?.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    longPressed = false; dragging = false;
-    lastSX = e.screenX !== undefined ? e.screenX : e.clientX;
-    lastSY = e.screenY !== undefined ? e.screenY : e.clientY;
-    try { searchBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    pressTimer = setTimeout(() => {
-      longPressed = true; dragging = true;
-      searchBtn.classList.add('is-dragging');
-      try { navigator.vibrate?.(15); } catch { /* ignore */ }
-    }, 300);
-  });
-  searchBtn?.addEventListener('pointermove', (e) => {
-    if (!longPressed) return;
-    const sx = e.screenX !== undefined ? e.screenX : e.clientX;
-    const sy = e.screenY !== undefined ? e.screenY : e.clientY;
-    const dx = sx - lastSX;
-    const dy = sy - lastSY;
-    if (dx || dy) {
-      lastSX = sx; lastSY = sy;
-      window.XbgdSearch?.dragBy?.(dx, dy);
-    }
-    e.preventDefault();
-  });
-  const endPointer = () => {
-    clearTimeout(pressTimer);
-    if (longPressed) {
-      suppressClick = true;
-      setTimeout(() => { suppressClick = false; }, 60);
-    }
-    stopDrag();
-  };
-  searchBtn?.addEventListener('pointerup', endPointer);
-  searchBtn?.addEventListener('pointercancel', endPointer);
+  // 搜索按钮：点击搜索；移动端长按拖动整个搜索框（电脑端改用 .fs-bar 原生外框拖动，避免拖动导致窗口异常）
+  searchBtn?.addEventListener('click', () => performFloatSearch());
   searchBtn?.addEventListener('contextmenu', (e) => e.preventDefault());
-  searchBtn?.addEventListener('click', () => { if (!suppressClick) performFloatSearch(); });
+  if (!window.desktopBridge) {
+    let pressTimer = 0, longPressed = false, dragging = false, lastSX = 0, lastSY = 0, suppressClick = false;
+    const stopDrag = () => {
+      clearTimeout(pressTimer);
+      if (dragging) {
+        dragging = false;
+        searchBtn.classList.remove('is-dragging');
+      }
+      longPressed = false;
+    };
+    searchBtn?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      longPressed = false; dragging = false;
+      lastSX = e.screenX !== undefined ? e.screenX : e.clientX;
+      lastSY = e.screenY !== undefined ? e.screenY : e.clientY;
+      try { searchBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      pressTimer = setTimeout(() => {
+        longPressed = true; dragging = true;
+        searchBtn.classList.add('is-dragging');
+        try { navigator.vibrate?.(15); } catch { /* ignore */ }
+      }, 300);
+    });
+    searchBtn?.addEventListener('pointermove', (e) => {
+      if (!longPressed) return;
+      const sx = e.screenX !== undefined ? e.screenX : e.clientX;
+      const sy = e.screenY !== undefined ? e.screenY : e.clientY;
+      const dx = sx - lastSX;
+      const dy = sy - lastSY;
+      if (dx || dy) {
+        lastSX = sx; lastSY = sy;
+        window.XbgdSearch?.dragBy?.(dx, dy);
+      }
+      e.preventDefault();
+    });
+    const endPointer = () => {
+      clearTimeout(pressTimer);
+      if (longPressed) {
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 60);
+      }
+      stopDrag();
+    };
+    searchBtn?.addEventListener('pointerup', endPointer);
+    searchBtn?.addEventListener('pointercancel', endPointer);
+    searchBtn._suppressClick = () => suppressClick;
+  }
 
   // 结果区底部把手：拖动调节展开高度
   let rStartSY = 0, rStartH = 0, rDragging = false;
@@ -2551,6 +3384,22 @@ function renderSettingsPage() {
       <div class="settings-row"><span class="row-label">强调色</span>
         <span class="chips">${ACCENTS.map(([v, label]) => `<button class="chip ${state.accent === v ? 'is-active' : ''}" type="button" data-set-accent="${v}">${label}</button>`).join('')}</span></div>
     </div>
+    ${isDesktop ? `
+    <div class="settings-group"><div class="settings-group-title">${icon('panel', 15)}界面布局</div>
+      <div class="settings-row"><span class="row-label">右侧固定栏</span>
+        <span class="chips">
+          <button class="chip ${state.sidePane === 'fixed' ? 'is-active' : ''}" type="button" data-set-side-pane="fixed">固定显示</button>
+          <button class="chip ${state.sidePane === 'auto' ? 'is-active' : ''}" type="button" data-set-side-pane="auto">自动隐藏（小白线唤出）</button>
+          <button class="chip ${state.sidePane === 'hide' ? 'is-active' : ''}" type="button" data-set-side-pane="hide">隐藏（游戏按钮悬浮）</button>
+        </span></div>
+      ${(() => { const ap = getAutoSidePrefs(); return `
+      <div class="settings-row"><span class="row-label">自动隐藏 · 弹出停留时间</span>
+        <span class="inline-range"><input data-side-auto-hold type="range" min="150" max="2500" step="50" value="${ap.hold}" aria-label="自动隐藏弹出停留时间" style="width:150px;accent-color:var(--primary)" /><b class="num" data-side-auto-hold-val>${(ap.hold / 1000).toFixed(2)} 秒</b></span></div>
+      <div class="settings-row"><span class="row-label">自动隐藏 · 弹出速度</span>
+        <span class="inline-range"><input data-side-auto-speed type="range" min="180" max="1000" step="20" value="${ap.speed}" aria-label="自动隐藏弹出速度" style="width:150px;accent-color:var(--primary)" /><b class="num" data-side-auto-speed-val>${(ap.speed / 1000).toFixed(2)} 秒</b></span></div>`; })()}
+      <p class="field-hint">固定显示时软件分为可滚动左栏与固定右栏；自动隐藏时右栏默认收成右边缘一条小白线，鼠标靠近自动弹性展开、离开按设定停留时间后收起；完全隐藏时「开始游戏」悬浮在软件下方。右栏包含游戏官方公告、最新兑换码（点击直接复制）与「开始游戏」按钮，手机模式与安卓端始终隐藏右栏。</p>
+    </div>
+    ${updateSettingsHtml()}` : ''}
     <div class="settings-group"><div class="settings-group-title">${icon('zap', 15)}动态效果</div><div id="settings-motion"></div></div>
     <div class="settings-group"><div class="settings-group-title">${icon('search', 15)}搜索结果</div>
       <div class="settings-row"><span class="row-label">菜谱 / 图鉴优先级</span>
@@ -2587,13 +3436,18 @@ function renderSettingsPage() {
           <button class="btn btn-sm ${state.recordingShortcut ? 'btn-primary' : ''}" type="button" data-record-shortcut>${state.recordingShortcut ? '请按下快捷键…' : '设置快捷键'}</button>
           ${state.recordingShortcut ? '<button class="btn btn-sm" type="button" data-cancel-shortcut>取消</button>' : ''}
         </span></div>
-      <div class="settings-row"><span class="row-label">放大化优先打开</span>
-        <span class="chips">
-          <button class="chip ${state.expandPrefer !== 'app' ? 'is-active' : ''}" type="button" data-expand-prefer="pinned">锁定置顶悬浮窗</button>
-          <button class="chip ${state.expandPrefer === 'app' ? 'is-active' : ''}" type="button" data-expand-prefer="app">正常软件页面</button>
-        </span></div>
-      <p class="field-hint">快捷键支持单键（如 F8）与组合键（如 Ctrl+Alt+G、Ctrl+Shift+S）：点击“设置快捷键”后直接按下目标按键，Esc 取消。悬浮搜索框和大悬浮窗点击放大化时，按上方设置打开锁定置顶悬浮窗或正常软件页面；电脑端不设悬浮球。</p>` : ''}
+      <p class="field-hint">快捷键支持单键（如 F8）与组合键（如 Ctrl+Alt+G、Ctrl+Shift+S）：点击“设置快捷键”后直接按下目标按键，Esc 取消。呼出或点击悬浮搜索框时会自动隐藏软件窗口；点击搜索框的放大按钮进入手机模式，点击「电脑模式」即可切回软件原 UI；原大悬浮窗已由手机模式替代。</p>` : ''}
     </div>
+    ${isDesktop ? `
+    <div class="settings-group"><div class="settings-group-title">${icon('play', 15)}游戏启动</div>
+      <div class="settings-row"><span class="row-label">星布谷地路径</span>
+        <span class="row-actions">
+          <button class="btn btn-sm btn-primary" type="button" data-game-choose>选择游戏 exe</button>
+          <button class="btn btn-sm" type="button" data-game-scan>重新扫描</button>
+          <button class="btn btn-sm" type="button" data-game-launch>启动游戏</button>
+        </span></div>
+      <p class="field-hint">${state.gamePath ? `当前路径：${esc(state.gamePath)}` : '首次启动时会自动扫描星布谷地所在文件夹；若未找到，可手动选择 PetitPlanet.exe。'}</p>
+    </div>` : ''}
     <div class="settings-group"><div class="settings-group-title">${icon('download', 15)}数据与缓存</div>
       <div class="settings-row"><span class="row-label">商店实时数据</span>
         <button class="btn btn-sm" type="button" data-refresh-shop>立即刷新</button></div>
@@ -2609,7 +3463,7 @@ function renderSettingsPage() {
     </div>`;
 }
 
-function render() {
+function render(opts = {}) {
   if (!state.config) return;
   // 悬浮窗搜索面板模式：只渲染搜索框与实时结果，不构建常规页面
   if (state.floatSearch) {
@@ -2620,12 +3474,10 @@ function render() {
     }
     return;
   }
-  const sectionChanged = state.prevSection !== state.section;
   state.prevSection = state.section;
-  renderBrand();
+  if (opts.silent) paintAppBack(); else renderBrand();
   renderNav();
-  const navIds = navList(state.config).map((n) => n.id);
-  if (!navIds.includes(state.section) && !META_SECTIONS.includes(state.section)) state.section = navIds[0] || 'home';
+  if (!ALL_SECTIONS.has(state.section) && !META_SECTIONS.includes(state.section)) state.section = 'home';
   let html = '';
   switch (state.section) {
     case 'shop': html = renderTrade(); break;
@@ -2641,29 +3493,38 @@ function render() {
     case 'ranking': html = renderRankingPage(); break;
     case 'tools': html = renderToolsPage(); break;
     case 'hub': html = renderHubPage(); break;
-    case 'blueprints': html = renderBlueprintsPage(); break;
     case 'maps': html = renderMapsPage(); break;
+    case 'fitting': html = renderFittingShell(); break;
     case 'friends': html = renderFriendsPage(); break;
     case 'activities': html = sanhaPageShell('社区活动', '星光小站 · 社区活动与报名'); break;
     case 'planet': html = renderPlanetPage(); break;
     case 'invite': html = sanhaPageShell('邀请码', '星光小站 · 组队邀请码'); break;
     case 'team': html = renderTeamPage(); break;
+    case 'video': html = renderVideoPage(); break;
     default: html = renderHome();
   }
-  $('#main').innerHTML = html;
-  if (sectionChanged) {
-    const main = $('#main');
-    main.classList.remove('page-in');
+  const main = $('#main');
+  main.classList.toggle('is-fitting', state.section === 'fitting');
+  // Wiki 内部交互：保留现有 #wiki-root DOM，由 wiki.js 只更新发生变化的栏位
+  const wikiInPlace = Boolean(opts.silent && state.section === 'wiki' && main.querySelector('#wiki-root')?.dataset.wikiReady === '1');
+  // 离开视频区前把视频视图移入屏外驻留容器：切回来不刷新、保持画面/滚动/播放进度
+  if (!wikiInPlace) {
+    if (state.section !== 'video') parkVideoView();
+    main.innerHTML = html;
+  }
+  if (!opts.nav && !opts.silent && !main.classList.contains('page-enter')) {
+    main.classList.remove('content-refresh');
     void main.offsetWidth;
-    main.classList.add('page-in');
+    main.classList.add('content-refresh');
   }
   $('#footer').innerHTML += '';
   relocateSearch();
   if (state.section === 'wiki') mountWiki(document.getElementById('wiki-root'), state.wiki);
   if (state.section === 'search') paintSearchPageResults();
   if (state.section === 'settings') paintSettingsMotion();
-  if (state.section === 'shop') mountTradeTab();
+  if (state.section === 'shop') { mountTradeTab(); if (state.tradeTab === 'gelian') ensureShopIcons(buildGroups().groups); }
   if (state.section === 'maps') mountMapsPage();
+  if (state.section === 'fitting') mountFitting(document.getElementById('fit-root'), { toast, lookQuery: state.lookQuery });
   if (state.section === 'mutual') mountMutualPage();
   if (state.section === 'community') mountCommunityPage();
   if (state.section === 'ranking') mountRankingPage();
@@ -2671,7 +3532,8 @@ function render() {
   if (state.section === 'invite') mountInvitePage();
   if (state.section === 'team') mountTeamPage();
   if (state.section === 'friends') mountFriendsPage();
-  if (state.section === 'home') { mountHomeFx(); mountHeroCarousel(); }
+  if (state.section === 'video') mountVideoPage($('#main'));
+  if (state.section === 'home') { mountHomeFx(); mountHeroCarousel(); mountHomeVideoStrip(document.getElementById('home-video-strip')); }
 }
 
 function paintSearchResults(q, results) {
@@ -2682,7 +3544,7 @@ function paintSearchResults(q, results) {
   panel.innerHTML = results.length
     ? results.map((r, idx) => searchCardHtml(r, idx, q, 'data-result', idx === 0 ? 'is-active' : '')).join('')
     : `<div class="search-empty">没有找到与「${esc(q)}」相关的内容</div>`;
-  panel.hidden = false;
+  setSearchPanel(true);
   enhanceSearchImgs(panel);
 }
 
@@ -2704,7 +3566,7 @@ async function updateSearchPanel(raw) {
   const panel = $('#search-panel');
   const q = String(raw || '').trim();
   const seq = ++state.liveSeq;
-  if (!q) { panel.hidden = true; panel.innerHTML = ''; state.searchResults = []; return; }
+  if (!q) { setSearchPanel(false); panel.innerHTML = ''; state.searchResults = []; return; }
   const local = searchIndex(state.index, q, 30);
   paintSearchResults(q, local);
   // 图鉴（BWiki 实时搜索）并入顶栏搜索框
@@ -2724,7 +3586,7 @@ function openResult(idx) {
   const r = state.searchResults[idx];
   if (!r) return;
   const panel = $('#search-panel');
-  panel.hidden = true;
+  setSearchPanel(false);
   $('#search-input').value = '';
   if (r.external) window.open(r.external, '_blank', 'noopener,noreferrer');
   else location.hash = r.href || '#home';
@@ -2736,11 +3598,32 @@ function setSection(section, extra = '') {
   location.hash = `#${section}${extra}`;
 }
 
+// 窗口缩窄时临时切到隐藏模式（启动游戏按钮自动悬浮），拉宽后恢复用户原本的设置；
+// 只改运行态 dataset，不改写 state.sidePane 与 localStorage。
+const SIDE_NARROW_HIDE = 1000;
+const SIDE_NARROW_RESTORE = 1040;
+let sideNarrowActive = false;
+function applyResponsiveSidePane() {
+  const w = window.innerWidth;
+  if (!sideNarrowActive && w < SIDE_NARROW_HIDE) sideNarrowActive = true;
+  else if (sideNarrowActive && w > SIDE_NARROW_RESTORE) sideNarrowActive = false;
+  const effective = sideNarrowActive ? 'hide' : state.sidePane;
+  document.documentElement.dataset.sidePane = effective;
+  document.documentElement.dataset.sideAutoOpen = effective === 'auto' ? '0' : '1';
+  document.documentElement.dataset.sideNarrow = sideNarrowActive ? '1' : '0';
+}
+window.addEventListener('resize', applyResponsiveSidePane);
+
 async function init() {
   try {
     const savedPrio = localStorage.getItem('xbgd-search-priority');
     state.searchPriority = savedPrio === 'wiki' ? 'wiki' : 'recipe';
   } catch { /* ignore */ }
+  try {
+    const savedSide = localStorage.getItem('xbgd-side-pane');
+    state.sidePane = savedSide === '0' ? 'hide' : savedSide === 'auto' ? 'auto' : 'fixed';
+  } catch { /* ignore */ }
+  applyResponsiveSidePane();
   try {
     if (new URLSearchParams(location.search).has('floatsearch')) {
       state.floatSearch = true;
@@ -2749,6 +3632,8 @@ async function init() {
     }
   } catch { /* ignore */ }
   startSync();
+  // 预载稀有度/特产/BWiki 图标映射，并开启全站物品角标
+  ensureMapExtras().then(() => { startRarityObserver(); paintRarityMarks(); }).catch(() => {});
   const prefs = loadShopPrefs();
   state.codeLimit = Math.min(200, Math.max(1, Number(prefs.codeLimit) || 12));
   state.sortBy = ['codes', 'name', 'recent'].includes(prefs.sortBy) ? prefs.sortBy : 'codes';
@@ -2763,21 +3648,64 @@ async function init() {
   state.index = buildFullSearchIndex(config,state.shop);
   const route = parseHash();
   state.section = route.section;
+  state.lastHash = currentHash();
+  state.lastVideoHash = route.section === 'video' ? currentHash() : '';
+  state.backStack = [];
   if (route.searchQ !== undefined) state.searchPage.q = route.searchQ;
   state.wiki = route.wiki || { view: 'portal' };
   state.guideId = route.guideId || '';
+  state.videoId = route.videoId || '';
+  if (route.section === 'video') {
+    setVideoRoute(route.videoId || '');
+    setVideoUpRoute(route.videoUp);
+    if (route.videoUp !== undefined) state.videoUp = route.videoUp;
+  } else {
+    state.videoUp = null;
+  }
   state.itemQuery = route.itemQuery || '';
+  state.lookQuery = route.lookQuery || '';
   render();
+
+  // 大版本更新状态（官网/公告检测 + 官方启动器更新提示）
+  mountGameUpdateUi({
+    toast,
+    onChange: () => {
+      refreshSidePane();
+      if (state.section === 'settings') render();
+    },
+  });
+
+  // 固定右栏：官方公告 + BWiki 福利兑换码（点击复制）+ 开始游戏
+  mountSidePane({
+    getBwiki: () => state.bwiki,
+    getShop: () => state.shop,
+    toast,
+    refreshBwiki: async (opts = {}) => {
+      const data = await loadBwikiHome(opts);
+      state.bwiki = data;
+      state.bwikiFailed = false;
+      if (state.section === 'home') render();
+      refreshSidePane();
+      return data;
+    },
+    launchGame: async () => {
+      const res = await window.desktopBridge?.gameLaunch?.();
+      if (res && res.error) toast(`启动失败：${res.error}`);
+    },
+  });
+  mountAutoSidePane();
 
   // 首页 BWiki 数据（公告/当期活动）：先渲染本地公告，拉取成功后静默重绘
   loadBwikiHome().then((data) => {
     state.bwiki = data;
     state.bwikiFailed = false;
     if (state.section === 'home') render();
+    refreshSidePane();
   }).catch(() => {
     if (state.bwiki) return;
     state.bwikiFailed = true;
     if (state.section === 'home') render();
+    refreshSidePane();
   });
 
   // 后台定时自动拉取最新 BWiki 首页数据（30 分钟；页面隐藏时跳过），保持当期动态时间同步
@@ -2787,6 +3715,7 @@ async function init() {
       state.bwiki = data;
       state.bwikiFailed = false;
       if (state.section === 'home') render();
+      refreshSidePane();
     }).catch(() => { /* 后台刷新失败时保持现有数据 */ });
   }, 30 * 60 * 1000);
 
@@ -2814,11 +3743,36 @@ async function init() {
   });
 
   window.addEventListener('hashchange', () => {
-    const route = parseHash();
+    const dir = state.goingBack ? 'back' : 'forward';
+    const wasWiki = state.section === 'wiki';
+    const wasVideo = state.section === 'video';
+    const preRoute = parseHash();
+    // 从其他页面点「星谷视频」胶囊回来：若上次离开时视频区停在播放页 / UP 主投稿页，
+    // 自动跳回该内路由（而不是裸 #video 列表），这样驻留的播放器/UP 视图可原样恢复、不重开
+    if (!wasVideo && preRoute.section === 'video' && !preRoute.videoId && !preRoute.videoUp
+      && state.lastVideoHash && state.lastVideoHash !== currentHash()) {
+      state.section = 'video';
+      state.goingBack = true;
+      location.hash = state.lastVideoHash;
+      return;
+    }
+    trackHashNav(currentHash());
+    const route = preRoute;
     state.section = route.section;
+    // 记录视频区最后停留的内路由（播放页 / UP 主页），供离开后再点胶囊回来时恢复
+    if (route.section === 'video') state.lastVideoHash = currentHash();
     if (route.searchQ !== undefined) state.searchPage.q = route.searchQ;
     state.wiki = route.wiki || { view: 'portal' };
     state.guideId = route.guideId || '';
+    state.videoId = route.videoId || '';
+    if (route.section === 'video') {
+      setVideoRoute(route.videoId || '');
+      setVideoUpRoute(route.videoUp);
+      if (route.videoUp !== undefined) state.videoUp = route.videoUp;
+    } else {
+      state.videoUp = null;
+    }
+    state.lookQuery = route.lookQuery || '';
     if (route.itemQuery !== undefined) { state.itemQuery = route.itemQuery || ''; state.visibleItems = 24; }
     state.liveItems = [];
     state.selectedGroup = '';
@@ -2826,7 +3780,13 @@ async function init() {
     state.groupLimit = 60;
     state.filterOpen = false;
     state.category = '全部';
-    transitionRender(() => render());
+    // 离开视频区：必须在转场动画搬运 DOM 之前驻留视频视图（transitionRender 会先把节点移入离屏动画层，
+    // 那时 parkVideoView 在 render() 里已找不到 #video-root），否则驻留失效、回来会重载
+    if (wasVideo && route.section !== 'video') parkVideoView();
+    // Wiki 内部切换（左侧条目、顶部图鉴分类、目录卡片）不做整页转场：
+    // 顶栏、导航与未变化的栏位保持静止，仅由 wiki.js 对发生变化的详情栏做局部动画。
+    if (wasWiki && route.section === 'wiki') render({ nav: true, silent: true });
+    else transitionRender(() => render({ nav: true }), dir);
   });
 
   const input = $('#search-input');
@@ -2845,6 +3805,18 @@ async function init() {
     if (e.target.matches('[data-search-page-q]')) {
       state.searchPage.q = e.target.value;
       paintSearchPageResults();
+    }
+    if (e.target.matches('[data-side-auto-hold]')) {
+      const v = Number(e.target.value) || 420;
+      applyAutoSidePrefs(v, getAutoSidePrefs().speed);
+      const label = document.querySelector('[data-side-auto-hold-val]');
+      if (label) label.textContent = `${(v / 1000).toFixed(2)} 秒`;
+    }
+    if (e.target.matches('[data-side-auto-speed]')) {
+      const v = Number(e.target.value) || 460;
+      applyAutoSidePrefs(getAutoSidePrefs().hold, v);
+      const label = document.querySelector('[data-side-auto-speed-val]');
+      if (label) label.textContent = `${(v / 1000).toFixed(2)} 秒`;
     }
     if (e.target.matches('[data-motion-speed]') && window.MotionPrefs) {
       MotionPrefs.set({ speed: Number(e.target.value) });
@@ -2942,6 +3914,9 @@ async function init() {
 
   document.addEventListener('click', async (e) => {
     const t = e.target;
+    // 全站统一返回按钮（顶栏与各子页）
+    const backBtn = t.closest?.('[data-app-back]');
+    if (backBtn) { e.preventDefault(); appGoBack({ outer: backBtn.id === 'app-back' }); return; }
     // 独立搜索页
     const spKind = t.closest('[data-search-page-kind]');
     if (spKind) { state.searchPage.kind = spKind.dataset.searchPageKind; render(); return; }
@@ -2969,48 +3944,87 @@ async function init() {
       mountTradeTab();
       return;
     }
-    // 蓝图 / 地图：排序、翻页、搜索、详情
-    const bpSortEl = t.closest('[data-bp-sort]');
-    if (bpSortEl) {
-      state.bpSort = bpSortEl.dataset.bpSort;
-      bpSortEl.parentElement.querySelectorAll('[data-bp-sort]').forEach((el) => el.classList.toggle('is-active', el === bpSortEl));
-      mountBpPage();
+    // 星海地图：物品展开右侧详细图鉴、区域切换、标记与卡片右推岛屿栏
+    const codexBackEl = t.closest('[data-codex-back]');
+    if (codexBackEl) { state.mapItem = ''; stageView('island'); return; }
+    const islandBackEl = t.closest('[data-island-back]');
+    if (islandBackEl) { state.mapSel = 0; state.mapItem = ''; stageView('list'); return; }
+    const codexIslandEl = t.closest('[data-codex-island]');
+    if (codexIslandEl) {
+      if (codexIslandEl.dataset.codexZone && codexIslandEl.dataset.codexZone !== state.mapZone) {
+        state.mapZone = codexIslandEl.dataset.codexZone; state.mapSel = 0; state.mapItem = ''; mountMapsPage();
+        setTimeout(() => selectMapIsland(Number(codexIslandEl.dataset.codexIsland)), 0);
+      } else selectMapIsland(Number(codexIslandEl.dataset.codexIsland));
       return;
     }
-    const bpPageEl = t.closest('[data-bp-page]');
-    if (bpPageEl && !bpPageEl.disabled) {
-      state.bpPage = Math.max(1, state.bpPage + Number(bpPageEl.dataset.bpPage || 0));
-      const panel = document.getElementById('bp-panel');
-      if (panel) panel.scrollIntoView({ block: 'start' });
-      mountBpPage();
-      return;
-    }
-    const bpOpen = t.closest('[data-bp-open]');
-    if (bpOpen) { openBpDetail(bpOpen.dataset.bpOpen); return; }
-    if (bpMask && t.closest('[data-bp-close]')) { closeBpDetail(); return; }
-    // 星屿地图：区域切换 / 标记与卡片选中
+    const mapItemEl = t.closest('[data-map-item]');
+    if (mapItemEl) { selectMapCodex(mapItemEl.dataset.mapItem); return; }
     const mapZoneEl = t.closest('[data-map-zone]');
-    if (mapZoneEl) { state.mapZone = mapZoneEl.dataset.mapZone; state.mapSel = 0; mountMapsPage(); return; }
+    if (mapZoneEl) { state.mapZone = mapZoneEl.dataset.mapZone; state.mapSel = 0; state.mapItem = ''; mountMapsPage(); return; }
     const mapSelEl = t.closest('[data-map-sel]');
-    if (mapSelEl) { state.mapSel = Number(mapSelEl.dataset.mapSel) || 0; mountMapsPage(); return; }
+    if (mapSelEl) { const sid = Number(mapSelEl.dataset.mapSel) || 0; selectMapIsland(sid); return; }
     const tradeRetry = t.closest('[data-trade-retry]');
     if (tradeRetry) { mountTradeTab(); mountMutualPage(); mountRankingPage(); mountCommunityPage(); return; }
     const mutualTabEl = t.closest('[data-mutual-tab]');
     if (mutualTabEl) { state.mutualTab = mutualTabEl.dataset.mutualTab; render(); return; }
-    // 发布格连商店商品弹层
+    // 发布格连商店商品弹层：候选物品只填入输入框，不触发跳转
+    const sugEl = t.closest('[data-pub-suggest]');
+    if (sugEl && pubSuggest) {
+      e.preventDefault(); e.stopPropagation();
+      const item = pubSuggest.items[Number(sugEl.dataset.pubSuggest)];
+      const activeInput = pubSuggest.input;
+      if (item && activeInput.isConnected) activeInput.value = item.name;
+      closePubSuggest();
+      activeInput?.blur();
+      return;
+    }
     const pubOpen = t.closest('[data-publish-open]');
     if (pubOpen) { openShopPublish(); return; }
     if (pubMask && t.closest('[data-pub-close]')) { closePublish(); return; }
     const pubMode = t.closest('[data-pub-mode]');
     if (pubMode && pubMask) {
+      closePubSuggest();
       pubMask.dataset.mode = pubMode.dataset.pubMode;
       pubMask.querySelectorAll('[data-pub-mode]').forEach((el) => el.classList.toggle('is-active', el === pubMode));
       const single = pubMask.querySelector('[data-pub-single]');
-      const countField = pubMask.querySelector('[data-pub-count-field]');
       const batch = pubMask.querySelector('[data-pub-batch]');
       if (single) single.hidden = pubMask.dataset.mode !== 'single';
-      if (countField) countField.hidden = pubMask.dataset.mode !== 'single';
       if (batch) batch.hidden = pubMask.dataset.mode !== 'batch';
+      return;
+    }
+    const tplApply = t.closest('[data-pub-tpl-apply]');
+    if (tplApply && pubMask) { applyPubTemplate(tplApply.dataset.pubTplApply); return; }
+    const tplDel = t.closest('[data-pub-tpl-del]');
+    if (tplDel && pubMask) {
+      const data = loadPubTemplates();
+      data.list = (data.list || []).filter((x) => x.id !== tplDel.dataset.pubTplDel);
+      savePubTemplates(data);
+      renderPubTemplates();
+      toast('已删除模板');
+      return;
+    }
+    if (pubMask && t.closest('[data-pub-tpl-save]')) {
+      const editor = pubMask.querySelector('[data-pub-tpl-editor]');
+      if (editor) { editor.hidden = false; pubMask.querySelector('[data-pub-tpl-name]')?.focus(); }
+      return;
+    }
+    if (pubMask && t.closest('[data-pub-tpl-cancel]')) {
+      const editor = pubMask.querySelector('[data-pub-tpl-editor]');
+      if (editor) editor.hidden = true;
+      return;
+    }
+    if (pubMask && t.closest('[data-pub-tpl-confirm]')) {
+      const nameEl = pubMask.querySelector('[data-pub-tpl-name]');
+      savePubTemplate(nameEl?.value);
+      if (nameEl) nameEl.value = '';
+      const editor = pubMask.querySelector('[data-pub-tpl-editor]');
+      if (editor) editor.hidden = true;
+      return;
+    }
+    const itemDel = t.closest('[data-pub-item-del]');
+    if (itemDel && pubMask) {
+      const countEl = pubMask.querySelector('[data-pub-count]');
+      syncPubSlots(Math.max(1, (Number(countEl?.value) || 1) - 1));
       return;
     }
     if (pubMask && t.closest('[data-pub-submit]')) { submitPublish(); return; }
@@ -3030,14 +4044,17 @@ async function init() {
         state.bwiki = data;
         state.bwikiFailed = false;
         if (state.section === 'home') render();
+        refreshSidePane();
         toast('已拉取最新 BWiki 数据', 'ok');
       }).catch((err) => {
         if (state.section === 'home') render();
+        refreshSidePane();
         toast(`刷新失败：${err?.message || err}`);
       });
       return;
     }
     // 设置页：主题 / 动态效果 / 悬浮窗 / 数据 / 关于
+    if (await handleGameUpdateClick(e)) return;
     const setTheme = t.closest('[data-set-theme]');
     if (setTheme) {
       const { saveConfig } = await import('./store.js');
@@ -3061,6 +4078,16 @@ async function init() {
       render();
       return;
     }
+    const setSidePane = t.closest('[data-set-side-pane]');
+    if (setSidePane) {
+      const mode = setSidePane.dataset.setSidePane;
+      state.sidePane = mode === 'auto' ? 'auto' : mode === 'hide' ? 'hide' : 'fixed';
+      try { localStorage.setItem('xbgd-side-pane', state.sidePane); } catch { /* ignore */ }
+      applyResponsiveSidePane();
+      window.dispatchEvent(new Event('resize'));
+      render();
+      return;
+    }
     if (window.MotionPrefs) {
       // 注意：motion.js 会把 data-motion-intensity / data-motion-reduce 写到 <html> 上，
       // closest 会匹配到根元素导致全站点击被此处吞掉，必须排除 <html> 本身
@@ -3081,6 +4108,26 @@ async function init() {
     if (toggleFloat) { window.XbgdAndroid?.toggleFloating?.(); setTimeout(() => { if (state.section === 'settings') render(); }, 350); return; }
     const floatPerm = t.closest('[data-float-perm]');
     if (floatPerm) { window.XbgdAndroid?.openFloatSettings?.(); return; }
+    const gameChoose = t.closest('[data-game-choose]');
+    if (gameChoose) {
+      const p = await window.desktopBridge?.gameChoosePath?.();
+      if (p) { state.gamePath = p; if (state.section === 'settings') render(); }
+      return;
+    }
+    const gameScan = t.closest('[data-game-scan]');
+    if (gameScan) {
+      toast('正在扫描星布谷地游戏路径…');
+      const p = await window.desktopBridge?.gameScan?.();
+      state.gamePath = p || '';
+      if (state.section === 'settings') render();
+      return;
+    }
+    const gameLaunch = t.closest('[data-game-launch]');
+    if (gameLaunch) {
+      const res = await window.desktopBridge?.gameLaunch?.();
+      if (res && !res.ok) toast(`启动失败：${res.error || '未找到游戏路径'}`);
+      return;
+    }
     const switchMode = t.closest('[data-switch-mode]');
     if (switchMode && window.desktopBridge) {
       const mode = await window.desktopBridge.getMode();
@@ -3189,10 +4236,11 @@ async function init() {
       state.selectedGroup = grp.dataset.group;
       state.expandedCodes = false;
       document.querySelectorAll('.type-row').forEach((el) => el.classList.toggle('is-active', el.dataset.group === state.selectedGroup));
-      paintShopBrowser();
+      // 主页收藏卡作为动画起点需保留在文档中，避免立即重绘导致位移测量失效
+      if (!grp.classList.contains('shop-star-card')) paintShopBrowser();
       const { groups: deckGroups } = buildGroups();
       const deckG = deckGroups.find((x) => x.name === state.selectedGroup);
-      if (deckG) openCodeDeck(deckG);
+      if (deckG) openCodeDeck(deckG, grp.classList.contains('shop-star-card') ? grp : null);
       return;
     }
     if (t.closest('[data-expand-codes]')) {
@@ -3207,9 +4255,7 @@ async function init() {
       return;
     }
     if (t.closest('[data-filter-toggle]')) {
-      state.filterOpen = !state.filterOpen;
-      const pop = document.getElementById('filter-pop');
-      if (pop) pop.hidden = !state.filterOpen;
+      setFilterPop(!state.filterOpen);
       return;
     }
     const lim = t.closest('[data-code-limit]');
@@ -3239,11 +4285,25 @@ async function init() {
       saveConfig(next);
       return;
     }
-    if (!t.closest('#search-panel')) { $('#search-panel').hidden = true; }
-    if (state.filterOpen && !t.closest('#filter-pop')) {
-      state.filterOpen = false;
-      const pop = document.getElementById('filter-pop');
-      if (pop) pop.hidden = true;
+    if (!t.closest('#search-panel')) setSearchPanel(false);
+    if (state.filterOpen && !t.closest('#filter-pop')) setFilterPop(false);
+    if (pubSuggest && !t.closest('.pub-suggest') && !t.matches('[data-pub-item-input]')) closePubSuggest();
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (pubSuggest && e.target.closest('[data-pub-suggest]')) e.preventDefault();
+  });
+  let lastViewport = `${window.innerWidth}x${window.innerHeight}`;
+  window.addEventListener('resize', () => {
+    const cur = `${window.innerWidth}x${window.innerHeight}`;
+    if (cur === lastViewport) return;
+    const widthChanged = cur.split('x')[0] !== lastViewport.split('x')[0];
+    lastViewport = cur;
+    const input = pubSuggest?.input;
+    // 手机软键盘弹出只改变高度：重算候选窗口位置而不是直接关闭
+    if (input?.isConnected && document.activeElement === input && !widthChanged) {
+      requestAnimationFrame(() => { if (pubSuggest?.input === input) renderPubSuggest(input); });
+    } else {
+      closePubSuggest();
     }
   });
 
@@ -3284,6 +4344,11 @@ async function init() {
       saveShopPrefs({ codeLimit: n });
       document.querySelectorAll('.filter-opt').forEach((el) => el.classList.toggle('is-active', Number(el.dataset.codeLimit) === n));
       paintShopBrowser();
+    } else if (e.target.matches('[data-pub-count]') && pubMask) {
+      const n = Number(e.target.value);
+      if (n >= 1) syncPubSlots(n);
+    } else if (e.target.matches('[data-pub-item-input]') && pubMask) {
+      renderPubSuggest(e.target);
     }
   });
 
@@ -3292,14 +4357,34 @@ async function init() {
       state.sortBy = e.target.value;
       saveShopPrefs({ sortBy: state.sortBy });
       paintShopBrowser();
+    } else if (e.target.matches('[data-pub-count]') && pubMask) {
+      syncPubSlots(Number(e.target.value) || 1);
     }
   });
 
   document.addEventListener('keydown', (e) => {
+    if (e.target.matches('[data-pub-tpl-name]') && e.key === 'Enter' && pubMask) {
+      e.preventDefault();
+      savePubTemplate(e.target.value);
+      e.target.value = '';
+      const editor = pubMask.querySelector('[data-pub-tpl-editor]');
+      if (editor) editor.hidden = true;
+      return;
+    }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('shop-star-card')) {
+      e.preventDefault(); e.target.click(); return;
+    }
     if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) {
       e.preventDefault(); input.focus();
     }
   });
+  window.addEventListener('xbgd:game-status', (e) => {
+    state.gamePath = e.detail?.path || '';
+    if (state.section === 'settings') render();
+  });
+  window.desktopBridge?.gameGetPath?.().then((p) => {
+    if (p && p !== state.gamePath) { state.gamePath = p; if (state.section === 'settings') render(); }
+  }).catch(() => {});
 }
 
 init().catch((err) => {
