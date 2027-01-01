@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="${GITHUB_REF_NAME}"
-          if gh release view "$tag" --json isDraft,assets --jq '(.isDraft == false) and ([.assets[].name] | any(test("^xbgd-toolbox-setup-.*\\.exe$")))' 2>/dev/null | grep -q true; then
+          if gh release view "$tag" --json isDraft,assets --jq '(.isDraft == false) and ([.assets[].name] | any(test("^boogo-toolbox-setup-.*\\.exe$")))' 2>/dev/null | grep -q true; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "Release $tag 已有完整版本资源，跳过重复构建"
           else
@@ -58,6 +58,6 @@ jobs:
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --title "星布谷地工具箱 $tag" --generate-notes --draft
           fi
-          gh release upload "$tag" desktop/dist/xbgd-toolbox-setup-*.exe desktop/dist/latest.yml desktop/dist/*.blockmap --clobber
+          gh release upload "$tag" desktop/dist/boogo-toolbox-setup-*.exe desktop/dist/latest.yml desktop/dist/*.blockmap --clobber
           gh release edit "$tag" --draft=false --latest
           echo "已发布 $tag，资源上传与发布前验证完成"
