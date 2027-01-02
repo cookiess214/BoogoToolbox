@@ -36,7 +36,7 @@ check('1. 用户端构建成功且产物结构完整', () => {
   assert.ok(existsSync(join(out, 'data', 'config.json')));
   assert.ok(existsSync(join(out, 'data', 'shop-snapshot.json')));
   const entries = readdirSync(join(out, 'assets')).sort();
-  assert.deepEqual(entries, ['client.js', 'data.js', 'icons.js', 'img', 'img-white.js', 'motion.js', 'store.js', 'styles.css', 'user', 'wiki.css']);
+  assert.deepEqual(entries, ['client.js', 'data.js', 'icons-game.js', 'icons.js', 'img', 'img-white.js', 'motion.js', 'skin-boot.js', 'skin-game.css', 'store.js', 'styles.css', 'user', 'wiki.css']);
   const html = read(join(out, 'index.html'));
   assert.ok(html.includes('data-client="desktop"'));
   assert.ok(html.includes('data-build-target="user"'));

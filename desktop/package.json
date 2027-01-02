@@ -1,7 +1,7 @@
 {
   "name": "boogo-toolbox-desktop",
   "productName": "布谷工具箱",
-  "version": "3.0.4",
+  "version": "3.1.0",
   "description": "布谷工具箱（BoogoToolbox）电脑端：星谷交易/社区、布谷图鉴、蓝图与地图、置顶悬浮窗与自动更新",
   "main": "main.cjs",
   "private": true,

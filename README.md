@@ -159,38 +159,39 @@
 
 ## 五、当前版本资源说明
 
-### 5.1 版本 v3.0.4
+### 5.1 版本 v3.1.0
 
 每次更新都会递增版本号并发布新的 GitHub Release 版本包。
 
 | 资源 | 内容 |
 | --- | --- |
-| 版本号 | `3.0.4` |
-| 发布标签 | `v3.0.4` |
-| Windows 安装包 | `boogo-toolbox-setup-3.0.4.exe` |
+| 版本号 | `3.1.0` |
+| 发布标签 | `v3.1.0` |
+| Windows 安装包 | `boogo-toolbox-setup-3.1.0.exe` |
 | 更新元数据 | `latest.yml`（版本号、安装包文件名、SHA-512、文件大小、发布时间） |
-| 安装包大小 | 130,300,844 字节（约 124.26 MiB） |
-| 安装包 SHA-512 | `NIfa8km5lwW7/rX1YcwXWbv3/0rlO4mKWvoOPHoa8QzJIAjEVsDOO1FWGXmZULY4D3YfY3eH3NwYD1iGc8QsLg==` |
-| 差量更新索引 | `boogo-toolbox-setup-3.0.4.exe.blockmap`（136,978 字节） |
-| 安卓安装包 | `boogo-toolbox-android-v3.0.4.apk`（10,545,805 字节，约 10.06 MiB；SHA-256：`dea2ee6f424a7bd6ca5c5fc41c81fcf8e4814d7061d15f024fd73aa4b0489499`） |
+| 安装包大小 | 130,307,180 字节（约 124.27 MiB） |
+| 安装包 SHA-512 | `oouwfn8oSK35ONARWNNv+I+7VKe9UsjpGOJ52nZj4qNKwcbK5aajkHbUagq7iOlTEvenVOjOaMPsHYfpssWX2g==` |
+| 差量更新索引 | `boogo-toolbox-setup-3.1.0.exe.blockmap`（137,150 字节） |
+| 安卓安装包 | `boogo-toolbox-android-v3.1.0.apk`（10,573,965 字节，约 10.08 MiB；SHA-256：`757d9cd278df1ed4ad07d34a07ed9675069f7d3a322654f67b9111b94f41d9d1`） |
 | 适用系统 | Windows 10 / 11 64 位（x64）；Android 7.0（API 24）及以上 |
 | 安装方式 | Windows：NSIS 安装程序，可选择安装目录、创建桌面与开始菜单快捷方式；无代码签名，首次运行可能弹出 SmartScreen，选择「更多信息 → 仍要运行」。Android：直接安装 APK |
-| 直接下载 | [Windows 安装包](https://github.com/cookiess214/BoogoToolbox/releases/download/v3.0.4/boogo-toolbox-setup-3.0.4.exe) · [Android 安装包](https://github.com/cookiess214/BoogoToolbox/releases/download/v3.0.4/boogo-toolbox-android-v3.0.4.apk) |
+| 直接下载 | [Windows 安装包](https://github.com/cookiess214/BoogoToolbox/releases/download/v3.1.0/boogo-toolbox-setup-3.1.0.exe) · [Android 安装包](https://github.com/cookiess214/BoogoToolbox/releases/download/v3.1.0/boogo-toolbox-android-v3.1.0.apk) |
 
 校验安装包（PowerShell）：
 
 ```powershell
-Get-FileHash -Algorithm SHA512 '.\boogo-toolbox-setup-3.0.4.exe'
+Get-FileHash -Algorithm SHA512 '.\boogo-toolbox-setup-3.1.0.exe'
 # 输出应与上表 SHA-512 一致
 ```
 
-`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `boogo-toolbox-setup-3.0.4.exe`，避免更新通道编码问题）；Windows 应用显示名、快捷方式名为「布谷工具箱」，主程序文件名 `BoogoToolbox.exe`。
+`latest.yml` 中的 `url` 与实际上传安装包名一致（均为 ASCII 文件名 `boogo-toolbox-setup-3.1.0.exe`，避免更新通道编码问题）；Windows 应用显示名、快捷方式名为「布谷工具箱」，主程序文件名 `BoogoToolbox.exe`。
 
 ### 5.2 版本历史
 
 | 版本 | 主要变化 |
 | --- | --- |
-| `v3.0.4`（当前） | **v3.0.4**：修复电脑端点击「开始游戏」时弹出「A JavaScript error occurred in the main process」（`spawn PetitPlanet.exe EACCES`）的问题——游戏本体要求管理员权限，现改为通过系统 Shell 启动并由 UAC 授权（点「是」即进游戏），启动失败时在界面给出中文提示而不再崩溃 |
+| `v3.1.0`（当前） | **v3.1.0**：新增复刻游戏手绘 UI 的「游戏风格」皮肤，在「设置 → 界面风格」中可切换「原版 / 游戏风格」并记住选择（奶油底 + 实心星星背景 + 深棕明黄配色 + 实心手绘图标 + 全部控件统一连续曲率圆角矩形），原版界面保持不变；含 v3.0.4 开始游戏 UAC 启动修复 |
+| `v3.0.4` | **v3.0.4**：修复电脑端点击「开始游戏」时弹出「A JavaScript error occurred in the main process」（`spawn PetitPlanet.exe EACCES`）的问题——游戏本体要求管理员权限，现改为通过系统 Shell 启动并由 UAC 授权（点「是」即进游戏），启动失败时在界面给出中文提示而不再崩溃 |
 | `v3.0.3` | **v3.0.3**：定位升级为「可替代官方启动器的攻略工具箱」；安卓端与电脑端手机模式图鉴页隐藏吸顶返回键与搜索框，卡片改单列竖排 + 右侧胶囊标签，底部新增「展开 / 收起」可滑动浏览（展开切换卡片只换详情不自动收起，收起约显示 2.5 条）；手机模式与安卓端去掉视频功能（仅保留电脑端）与首页轮换海报；手机端与手机模式新增独立兑换码页；电脑端悬浮搜索框新增四向箭头拖动按钮；修复首页在窄屏可被左右拉动 |
 | `v3.0.0` | **大版本**：新增独立「星谷视频」分区（聚合、UP 主主页、B 站同款筛选、简介面板、不中断播放）与主页视频条；布谷图鉴双栏筛选、稀有度彩色背景、特产角标；新增「星海地图」（36 岛、推拉双栏、随行友邻推荐）；新增「服装试穿」；全站统一返回、可打断动效、弹性滑动条；电脑端手机模式、右侧固定栏、启动游戏胶囊与官方启动器更新托管、兑换码国服 / 国际服切换；格连商店卡片动画与发布模板；安卓底部胶囊与图鉴切换栏收缩悬浮 |
 | `v2.0.0` | 更名「布谷工具箱 / BoogoToolbox」并迁移旧版配置；搜索纳入图鉴与菜谱优先级、原站图片与结构化信息；图鉴详情统一软件风格 UI；电脑端悬浮搜索框（无悬浮球）、图钉置顶、自定义快捷键、放大化优先设置；安卓端悬浮球 / 悬浮搜索框 / 大悬浮窗完整流程；星谷交易与星谷社区改版；新增 APK 同版本发布 |
@@ -211,7 +212,7 @@ Get-FileHash -Algorithm SHA512 '.\boogo-toolbox-setup-3.0.4.exe'
 
 ## 六、安装与使用
 
-1. 从 [Releases](https://github.com/cookiess214/BoogoToolbox/releases/latest) 下载 `boogo-toolbox-setup-3.0.4.exe`（电脑端）或 `boogo-toolbox-android-v3.0.4.apk`（安卓端）。
+1. 从 [Releases](https://github.com/cookiess214/BoogoToolbox/releases/latest) 下载 `boogo-toolbox-setup-3.1.0.exe`（电脑端）或 `boogo-toolbox-android-v3.1.0.apk`（安卓端）。
 2. **当启动器用**：首次安装后如未自动扫描到游戏，进入「设置 → 游戏路径」手动选择 `PetitPlanet.exe`；之后点右侧栏黄色「开始游戏」或底部「启动星布谷地」胶囊即可直接进入游戏（游戏本体要求管理员权限，会弹出系统 UAC 授权，点「是」即可；若右键以管理员身份运行工具箱则不再弹窗）。检测到需要官方启动器的大版本更新时，右侧栏会出现更新卡片，点击「启动官方启动器更新」即可，更新完成后工具箱会自动关闭启动器。
 3. **电脑端顶栏**：搜索框（`/` 聚焦）、主题切换、打开悬浮搜索框、图钉置顶开关、设置、版本更新、手机模式、最小化、最大化/还原、关闭；顶部胶囊导航：首页 / 星谷社区 / 星谷交易 / 星谷视频 / 布谷图鉴。
 4. **电脑端悬浮搜索**：按 `Ctrl+Alt+G`（可自定义）或点击顶栏搜索图标呼出；按住搜索框左侧的**四向箭头按钮**拖动悬浮窗；输入关键词即时出结果；放大镜按钮点击搜索；拖动结果区底部把手调高；放大按设置打开「锁定置顶悬浮窗」或「正常软件页面」。

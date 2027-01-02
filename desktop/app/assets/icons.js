@@ -1,4 +1,6 @@
-// 统一 1.5px 线性图标集，零 Emoji、零外部依赖
+// 统一 1.5px 线性图标集 + 游戏风格实心手绘图标集，零 Emoji、零外部依赖
+import { GAME_ICONS, gameIconSvg } from './icons-game.js';
+
 const PATHS = {
   home: '<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5"/>',
   store: '<path d="M4 9.5V20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9.5"/><path d="M3 9.5 4.8 4h14.4L21 9.5a2.5 2.5 0 0 1-4.5 1.5 2.5 2.5 0 0 1-4.5 0 2.5 2.5 0 0 1-4.5 0A2.5 2.5 0 0 1 3 9.5Z"/><path d="M10 21v-6h4v6"/>',
@@ -67,8 +69,34 @@ const PATHS = {
 };
 
 export function icon(name, size = 18, cls = '') {
+  const isGame = typeof document !== 'undefined' && document.documentElement &&
+    document.documentElement.dataset.uiStyle === 'game';
+  if (isGame && GAME_ICONS[name]) return gameIconSvg(name, size, cls);
   const body = PATHS[name] || PATHS.info;
-  return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-ico-name="${name}">${body}</svg>`;
+}
+
+// 切换「原版 / 游戏风格」后，把已渲染在页面上的图标同步替换，无需等待整页重绘
+export function syncIconsForSkin() {
+  const isGame = typeof document !== 'undefined' && document.documentElement &&
+    document.documentElement.dataset.uiStyle === 'game';
+  document.querySelectorAll('.ico[data-ico-name]').forEach(el => {
+    const name = el.dataset.icoName;
+    const body = isGame ? GAME_ICONS[name] : null;
+    if (body) {
+      el.innerHTML = body;
+      el.setAttribute('fill', 'none');
+      el.setAttribute('stroke', 'none');
+      el.removeAttribute('stroke-width');
+      el.classList.add('ico-solid');
+    } else {
+      el.innerHTML = PATHS[name] || PATHS.info;
+      el.setAttribute('fill', 'none');
+      el.setAttribute('stroke', 'currentColor');
+      el.setAttribute('stroke-width', '1.5');
+      el.classList.remove('ico-solid');
+    }
+  });
 }
 
 export const ICON_NAMES = Object.keys(PATHS);

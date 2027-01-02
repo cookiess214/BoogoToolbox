@@ -1,5 +1,5 @@
 // 用户端：只读浏览、即时搜索、配置变化实时同步
-import { icon } from '../icons.js';
+import { icon, syncIconsForSkin } from '../icons.js';
 import {
   loadConfig, getConfig, subscribe, startSync, applyTheme,
   esc, safeUrl, formatTime, toast, copyText,
@@ -81,13 +81,14 @@ function saveShopPrefs(patch) {
   try { localStorage.setItem(SHOP_PREFS_KEY, JSON.stringify({ ...loadShopPrefs(), ...patch })); } catch { /* ignore */ }
 }
 
-// 外观：材质档位（标准/磨砂/通透）与强调色（取色思路：界面随所选色板着色）
-const SURFACES = [['matte', '标准'], ['frost', '磨砂'], ['clear', '通透']];
+// 外观：界面风格（原版 / 游戏风格复刻）与强调色（原版下生效）
+const UI_STYLES = [['classic', '原版'], ['game', '游戏风格']];
 const ACCENTS = [['cocoa', '可可'], ['amber', '琥珀'], ['teal', '青苔'], ['violet', '紫藤'], ['rose', '绯樱']];
 function applyAppearance() {
   const rootEl = document.documentElement;
-  if (state.surface === 'frost') delete rootEl.dataset.surface; else rootEl.dataset.surface = state.surface;
-  if (state.accent === 'cocoa') delete rootEl.dataset.accent; else rootEl.dataset.accent = state.accent;
+  rootEl.dataset.uiStyle = state.uiStyle === 'game' ? 'game' : 'classic';
+  if (state.uiStyle === 'game' || state.accent === 'cocoa') delete rootEl.dataset.accent; else rootEl.dataset.accent = state.accent;
+  syncIconsForSkin();
 }
 // ===== 统一页面转场：旧页退出 + 新页进入，双端一致、节点移动不克隆、可随时打断 =====
 let pageTrans = null;
@@ -3435,10 +3436,11 @@ function renderSettingsPage() {
           <button class="chip ${theme === 'dark' ? 'is-active' : ''}" type="button" data-set-theme="dark">深色</button>
           <button class="chip ${theme === 'auto' ? 'is-active' : ''}" type="button" data-set-theme="auto">跟随系统</button>
         </span></div>
-      <div class="settings-row"><span class="row-label">界面材质</span>
-        <span class="chips">${SURFACES.map(([v, label]) => `<button class="chip ${state.surface === v ? 'is-active' : ''}" type="button" data-set-surface="${v}">${label}</button>`).join('')}</span></div>
-      <div class="settings-row"><span class="row-label">强调色</span>
-        <span class="chips">${ACCENTS.map(([v, label]) => `<button class="chip ${state.accent === v ? 'is-active' : ''}" type="button" data-set-accent="${v}">${label}</button>`).join('')}</span></div>
+      <div class="settings-row"><span class="row-label">界面风格</span>
+        <span class="chips">${UI_STYLES.map(([v, label]) => `<button class="chip ${state.uiStyle === v ? 'is-active' : ''}" type="button" data-set-ui-style="${v}">${label}</button>`).join('')}</span></div>
+      ${state.uiStyle === 'game' ? '' : `<div class="settings-row"><span class="row-label">强调色</span>
+        <span class="chips">${ACCENTS.map(([v, label]) => `<button class="chip ${state.accent === v ? 'is-active' : ''}" type="button" data-set-accent="${v}">${label}</button>`).join('')}</span></div>`}
+      <p class="field-hint">界面风格：原版为当前棕金界面（支持主题与强调色）；游戏风格复刻《星布谷地》游戏内手绘奶油配色、深棕胶囊按钮、粗描边图标与星星底纹，并随主题切换浅色 / 夜间配色。</p>
     </div>
     ${isDesktop ? `
     <div class="settings-group"><div class="settings-group-title">${icon('panel', 15)}界面布局</div>
@@ -3697,7 +3699,7 @@ async function init() {
   state.sortBy = ['codes', 'name', 'recent'].includes(prefs.sortBy) ? prefs.sortBy : 'codes';
   state.viewStyle = prefs.viewStyle === 'grid' ? 'grid' : 'list';
   state.tradeTab = ['vegetable', 'gelian', 'consignment', 'wanted'].includes(prefs.tradeTab) ? prefs.tradeTab : 'gelian';
-  state.surface = SURFACES.some(([v]) => v === prefs.surface) ? prefs.surface : 'frost';
+  state.uiStyle = UI_STYLES.some(([v]) => v === prefs.uiStyle) ? prefs.uiStyle : 'classic';
   state.accent = ACCENTS.some(([v]) => v === prefs.accent) ? (prefs.accent === 'sky' ? 'cocoa' : prefs.accent) : 'cocoa';
   applyAppearance();
   const config = await loadConfig();
@@ -4129,10 +4131,10 @@ async function init() {
       render();
       return;
     }
-    const setSurface = t.closest('[data-set-surface]');
-    if (setSurface) {
-      state.surface = SURFACES.some(([v]) => v === setSurface.dataset.setSurface) ? setSurface.dataset.setSurface : 'frost';
-      saveShopPrefs({ surface: state.surface });
+    const setUiStyle = t.closest('[data-set-ui-style]');
+    if (setUiStyle) {
+      state.uiStyle = UI_STYLES.some(([v]) => v === setUiStyle.dataset.setUiStyle) ? setUiStyle.dataset.setUiStyle : 'classic';
+      saveShopPrefs({ uiStyle: state.uiStyle });
       applyAppearance();
       render();
       return;
