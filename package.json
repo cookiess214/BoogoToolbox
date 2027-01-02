@@ -1,6 +1,6 @@
 {
   "name": "boogo-toolbox",
-  "version": "3.0.3",
+  "version": "3.0.4",
   "private": true,
   "description": "布谷工具箱（BoogoToolbox）：可替代官方启动器的《星布谷地》攻略工具箱（Windows + Android）",
   "scripts": {

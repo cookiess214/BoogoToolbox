@@ -1290,21 +1290,51 @@ async function chooseGamePath() {
   emitGameStatus({ found: true, path: p, chosen: true });
   return p;
 }
-function launchGame() {
+function friendlyLaunchError(raw) {
+  const msg = String(raw || '');
+  if (/EACCES|EPERM|access is denied|拒绝访问|740/i.test(msg)) {
+    return '游戏需要管理员权限启动：请在系统弹出的「用户账户控制」提示中点「是」；若没有弹出，请右键「布谷工具箱」→「以管理员身份运行」后再试';
+  }
+  return msg || '启动失败';
+}
+async function launchGame() {
   const exe = readGamePath();
   if (!exe) {
     emitGameStatus({ found: false, path: '', launched: false, error: '未找到游戏路径' });
     return { ok: false, error: '未找到星布谷地游戏路径' };
   }
+  // 游戏 exe 清单为 requireAdministrator：普通权限下 spawn(CreateProcess) 会报 EACCES(740)。
+  // 先用 shell.openPath(ShellExecute) 启动，由系统弹出 UAC 授权提示；若用户已以管理员身份运行本软件则直接启动。
+  let firstErr = '';
   try {
-    const child = spawn(exe, [], { cwd: nodePath.dirname(exe), detached: true, stdio: 'ignore', windowsHide: false });
-    child.unref();
+    const openErr = await shell.openPath(exe);
+    if (!openErr) {
+      emitGameStatus({ found: true, path: exe, launched: true });
+      return { ok: true, path: exe };
+    }
+    firstErr = openErr;
+  } catch (err) {
+    firstErr = String(err?.message || err || '');
+  }
+  // 回退：直接 spawn，并监听异步 error 事件（避免未捕获异常弹出主进程错误框）
+  const res = await new Promise((resolve) => {
+    let settled = false;
+    const finish = (payload) => { if (!settled) { settled = true; resolve(payload); } };
+    try {
+      const child = spawn(exe, [], { cwd: nodePath.dirname(exe), detached: true, stdio: 'ignore', windowsHide: false });
+      child.once('error', (err) => finish({ ok: false, error: String(err?.message || err) }));
+      child.once('spawn', () => { child.unref(); finish({ ok: true, path: exe }); });
+    } catch (err) {
+      finish({ ok: false, error: String(err?.message || err) });
+    }
+  });
+  if (res.ok) {
     emitGameStatus({ found: true, path: exe, launched: true });
     return { ok: true, path: exe };
-  } catch (err) {
-    emitGameStatus({ found: true, path: exe, launched: false, error: String(err?.message || err) });
-    return { ok: false, error: String(err?.message || err) };
   }
+  const msg = friendlyLaunchError(res.error || firstErr);
+  emitGameStatus({ found: true, path: exe, launched: false, error: msg });
+  return { ok: false, error: msg };
 }
 
 function registerFloatingShortcut(accel) {
