@@ -313,20 +313,19 @@ function setupAndroidUpdateButton() {
 }
 
 // ===== Android 底部缩减版胶囊导航（首页/图鉴/搜索/工具/设置，固定顺序：首页最左、搜索居中、设置最右） =====
+// 星谷视频仅保留在电脑端，安卓端与手机模式不提供视频入口
 const DOCK_ITEMS = [
   { id: 'home', icon: 'home', label: '首页', href: '#home' },
   { id: 'wiki', icon: 'book', label: '图鉴', href: '#wiki' },
   { id: 'search', icon: 'search', label: '搜索', href: '#search' },
-  { id: 'video', icon: 'video', label: '视频', href: '#video' },
   { id: 'hub', icon: 'sliders', label: '工具', href: '#hub' },
   { id: 'settings', icon: 'settings', label: '设置', href: '#settings' },
 ];
-const DOCK_HUB_SECTIONS = ['hub', 'tools', 'shop', 'mutual', 'community', 'ranking', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'guides', 'gallery', 'links', 'notices'];
+const DOCK_HUB_SECTIONS = ['hub', 'tools', 'shop', 'mutual', 'community', 'ranking', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'guides', 'gallery', 'links', 'notices', 'redeem'];
 
 function dockSection() {
   const raw = location.hash.replace(/^#/, '') || 'home';
   if (raw.startsWith('wiki')) return 'wiki';
-  if (raw.startsWith('video')) return 'video';
   if (raw.startsWith('guide/')) return 'hub';
   const section = raw.split('?')[0];
   if (section === 'home') return 'home';
@@ -579,6 +578,10 @@ function setupPhoneMode() {
     btn.title = on ? '切回软件原 UI（电脑模式）' : '切换到手机端 UI 布局';
     btn.setAttribute('aria-label', on ? '电脑模式' : '手机模式');
     setPhoneFrame(on, animate);
+    // 手机模式不提供星谷视频：若正停在视频页则切回首页
+    if (on && /^#video(\/|$)/.test(location.hash)) {
+      try { location.replace('#home'); } catch { location.hash = '#home'; }
+    }
     if (on) setupDock();
     else {
       const dock = document.getElementById('dock');

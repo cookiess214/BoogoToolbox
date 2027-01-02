@@ -679,6 +679,11 @@ export function bindVideoEvents(root, { toast } = {}) {
 // ---------------- 主页视频条：主页上方展示最近星谷视频，未加载完成时等待补绘 ----------------
 export function mountHomeVideoStrip(el) {
   if (!el || el.dataset.stripBound) return;
+  const mobileHost = () => {
+    const h = document.documentElement;
+    return h.dataset.client === 'android' || h.dataset.phoneMode === '1';
+  };
+  if (mobileHost()) { el.innerHTML = ''; return; }
   el.dataset.stripBound = '1';
   const paintStrip = () => {
     if (!el.isConnected || !vs.items.length) return false;
@@ -701,6 +706,8 @@ export function mountHomeVideoStrip(el) {
   const waitPaint = () => {
     // 已离开主页（元素脱离文档）：立即终止，避免在后台空转重渲染
     if (!el.isConnected) return;
+    // 星谷视频仅保留电脑端：安卓端与手机模式不再拉取/绘制视频条
+    if (mobileHost()) { el.innerHTML = ''; return; }
     if (paintStrip()) return;
     if (tries++ > 40 || (vs.err && !vs.loading)) { el.innerHTML = ''; return; }
     // 仅在完全没有数据时主动拉取；已有数据（或正在加载）时只等待 paintStrip 重试

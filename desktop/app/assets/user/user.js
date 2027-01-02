@@ -12,6 +12,7 @@ import { mountSidePane, refreshSidePane, mountAutoSidePane, getAutoSidePrefs, ap
 import { mountGameUpdateUi, updateSettingsHtml, handleGameUpdateClick } from './game-update-ui.js';
 import { mountMapPanZoom } from './map-panzoom.js';
 import { renderFittingShell, mountFitting } from './fitting.js';
+import { renderRedeemPage, mountRedeemPage } from './redeem-mobile.js';
 import { sanhaGetCached, publishShopItem, publishShopBatch, xbgdGetCached, xbgdImg } from './sanha-api.js';
 
 const state = {
@@ -72,7 +73,7 @@ const state = {
 };
 
 const SHOP_PREFS_KEY = 'xbgd-toolbox-shop-prefs-v1';
-const META_SECTIONS = ['search', 'settings', 'mutual', 'community', 'ranking', 'tools', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'hub'];
+const META_SECTIONS = ['search', 'settings', 'mutual', 'community', 'ranking', 'tools', 'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'hub', 'redeem'];
 function loadShopPrefs() {
   try { return JSON.parse(localStorage.getItem(SHOP_PREFS_KEY) || '{}'); } catch { return {}; }
 }
@@ -192,8 +193,14 @@ function setFilterPop(show) {
 const $ = (sel) => document.querySelector(sel);
 const SECTION_ICON = {
   home: 'home', shop: 'store', wiki: 'globe', guides: 'book', gallery: 'image', links: 'link', notices: 'bell',
-  mutual: 'users', community: 'globe', ranking: 'star', tools: 'sliders', hub: 'sliders', video: 'video',
+  mutual: 'users', community: 'globe', ranking: 'star', tools: 'sliders', hub: 'sliders', video: 'video', redeem: 'tag',
 };
+
+// 星谷视频仅保留在电脑端：安卓端与电脑端手机模式不提供视频入口与页面
+function videoEnabled() {
+  const h = document.documentElement;
+  return h.dataset.client !== 'android' && h.dataset.phoneMode !== '1';
+}
 
 // 顶部精简为五个胶囊控件；星谷视频独立成胶囊，原有其他入口归类到「星谷社区 / 星谷交易 / 布谷图鉴」下拉中
 const TOP_NAVS = [
@@ -209,7 +216,7 @@ const NAV_GROUP_OF = {
   home: 'home', links: 'home', notices: 'home', video: 'video',
   community: 'community', mutual: 'community', ranking: 'community',
   friends: 'community', activities: 'community', planet: 'community',
-  invite: 'community', team: 'community', tools: 'community', hub: 'community',
+  invite: 'community', team: 'community', tools: 'community', hub: 'community', redeem: 'community',
   shop: 'shop',
   wiki: 'wiki', guides: 'wiki', gallery: 'wiki', maps: 'wiki', search: 'wiki', settings: 'wiki', fitting: 'wiki',
 };
@@ -249,7 +256,7 @@ const NAV_DROPS = {
 // 合法分区全集（不再依赖 config.nav，避免从首页移走的公告/外链页被强制重定向）
 const ALL_SECTIONS = new Set([
   'home', 'shop', 'wiki', 'guides', 'gallery', 'links', 'notices',
-  'search', 'settings', 'mutual', 'community', 'ranking', 'tools', 'hub',
+  'search', 'settings', 'mutual', 'community', 'ranking', 'tools', 'hub', 'redeem',
   'maps', 'friends', 'activities', 'planet', 'invite', 'team', 'fitting', 'video',
 ]);
 
@@ -700,7 +707,7 @@ function homeHeroHtml(events) {
           <a class="btn home-hero-ghost" href="#wiki">浏览 WIKI</a>
         </div>
       </div>
-      ${slides.length ? `
+      ${videoEnabled() && slides.length ? `
       <div class="home-hero-car">
         <span class="home-hero-car-tab">本期焦点</span>
         <div class="home-hero-frame">
@@ -807,7 +814,7 @@ function renderHome() {
           <span class="home-tile-ico">${icon(ic, 26)}${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>
           <span class="home-tile-label">${esc(label)}</span>
         </a>`).join('')}</div>
-      <div class="home-video-strip" id="home-video-strip"></div>
+      ${videoEnabled() ? '<div class="home-video-strip" id="home-video-strip"></div>' : ''}
       <div class="home-grid">
         <div class="home-main">
           <section class="home-panel">
@@ -2836,6 +2843,7 @@ const HUB_GROUPS = [
   {
     title: '星布终端', note: '星布谷地玩家终端', icon: 'sliders',
     items: [
+      ['兑换码', '国服 / 国际服福利码一键复制', '#redeem', 'tag', {}],
       ['星海地图', '星屿分布与岛屿图鉴', '#maps', 'map', {}],
       ['服装试穿', '672 件服饰 / 43 套套装自绘试穿', '#fitting', 'shirt', {}],
       ['社区工具', '星布终端六件工具', '#tools', 'sliders', {}],
@@ -3111,6 +3119,7 @@ function renderSearchPage() {
 function renderFloatSearchShell() {
   return `<div class="fs-root" data-fs-root>
     <div class="fs-bar">
+      <button class="fs-btn fs-drag" type="button" data-fs-drag aria-label="拖动移动搜索框" title="按住拖动移动搜索框">${icon('move', 17)}</button>
       <input class="fs-input" data-fs-input type="search" autocomplete="off" enterkeyhint="search" placeholder="搜索图鉴、攻略、物品、星空码…" aria-label="搜索" />
       <button class="fs-clear" type="button" data-fs-clear aria-label="清空" hidden>${icon('close', 13)}</button>
       <button class="fs-btn fs-search-btn" type="button" data-fs-search aria-label="搜索（长按拖动窗口）" title="点击搜索 · 长按拖动">${icon('search', 19)}</button>
@@ -3205,7 +3214,54 @@ function mountFloatSearch() {
     input.focus();
   });
 
-  // 搜索按钮：点击搜索；移动端长按拖动整个搜索框（电脑端改用 .fs-bar 原生外框拖动，避免拖动导致窗口异常）
+  // 电脑端：搜索框旁四向箭头按钮按住拖动，直接移动悬浮搜索窗口
+  const dragBtn = document.querySelector('[data-fs-drag]');
+  if (dragBtn) {
+    let dragging = false, lastSX = 0, lastSY = 0, pendX = 0, pendY = 0, rafId = 0;
+    const flushDrag = () => {
+      rafId = 0;
+      const dx = pendX;
+      const dy = pendY;
+      pendX = 0; pendY = 0;
+      if (dx || dy) window.XbgdSearch?.dragBy?.(dx, dy);
+    };
+    dragBtn.addEventListener('pointerdown', (e) => {
+      if (!window.XbgdSearch?.dragBy) return;
+      e.preventDefault();
+      dragging = true;
+      pendX = 0; pendY = 0;
+      lastSX = e.screenX !== undefined ? e.screenX : e.clientX;
+      lastSY = e.screenY !== undefined ? e.screenY : e.clientY;
+      dragBtn.classList.add('is-dragging');
+      try { dragBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
+    dragBtn.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const sx = e.screenX !== undefined ? e.screenX : e.clientX;
+      const sy = e.screenY !== undefined ? e.screenY : e.clientY;
+      const dx = sx - lastSX;
+      const dy = sy - lastSY;
+      if (dx || dy) {
+        lastSX = sx; lastSY = sy;
+        pendX += dx; pendY += dy;
+        if (!rafId) rafId = requestAnimationFrame(flushDrag);
+      }
+      e.preventDefault();
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      flushDrag();
+      dragBtn.classList.remove('is-dragging');
+    };
+    dragBtn.addEventListener('pointerup', endDrag);
+    dragBtn.addEventListener('pointercancel', endDrag);
+    dragBtn.addEventListener('lostpointercapture', endDrag);
+    dragBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  // 搜索按钮：点击搜索；移动端长按拖动整个搜索框（电脑端改用搜索框左侧四向箭头按钮拖动窗口）
   searchBtn?.addEventListener('click', () => performFloatSearch());
   searchBtn?.addEventListener('contextmenu', (e) => e.preventDefault());
   if (!window.desktopBridge) {
@@ -3493,6 +3549,7 @@ function render(opts = {}) {
     case 'ranking': html = renderRankingPage(); break;
     case 'tools': html = renderToolsPage(); break;
     case 'hub': html = renderHubPage(); break;
+    case 'redeem': html = renderRedeemPage(); break;
     case 'maps': html = renderMapsPage(); break;
     case 'fitting': html = renderFittingShell(); break;
     case 'friends': html = renderFriendsPage(); break;
@@ -3532,8 +3589,9 @@ function render(opts = {}) {
   if (state.section === 'invite') mountInvitePage();
   if (state.section === 'team') mountTeamPage();
   if (state.section === 'friends') mountFriendsPage();
+  if (state.section === 'redeem') mountRedeemPage(main, { toast });
   if (state.section === 'video') mountVideoPage($('#main'));
-  if (state.section === 'home') { mountHomeFx(); mountHeroCarousel(); mountHomeVideoStrip(document.getElementById('home-video-strip')); }
+  if (state.section === 'home') { mountHomeFx(); mountHeroCarousel(); if (videoEnabled()) mountHomeVideoStrip(document.getElementById('home-video-strip')); }
 }
 
 function paintSearchResults(q, results) {
@@ -3646,6 +3704,10 @@ async function init() {
   state.config = config;
   state.shop = await loadShopData(config);
   state.index = buildFullSearchIndex(config,state.shop);
+  // 安卓端 / 手机模式不提供星谷视频：若带着视频路由打开，直接回到首页
+  if (!videoEnabled() && /^#video(\/|$)/.test(location.hash)) {
+    try { location.replace('#home'); } catch { /* ignore */ }
+  }
   const route = parseHash();
   state.section = route.section;
   state.lastHash = currentHash();
@@ -3747,6 +3809,11 @@ async function init() {
     const wasWiki = state.section === 'wiki';
     const wasVideo = state.section === 'video';
     const preRoute = parseHash();
+    // 安卓端 / 手机模式禁用星谷视频：任何视频路由一律回首页
+    if (preRoute.section === 'video' && !videoEnabled()) {
+      location.replace('#home');
+      return;
+    }
     // 从其他页面点「星谷视频」胶囊回来：若上次离开时视频区停在播放页 / UP 主投稿页，
     // 自动跳回该内路由（而不是裸 #video 列表），这样驻留的播放器/UP 视图可原样恢复、不重开
     if (!wasVideo && preRoute.section === 'video' && !preRoute.videoId && !preRoute.videoUp

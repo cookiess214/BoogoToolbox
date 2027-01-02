@@ -182,38 +182,4 @@
   }, { passive: true, capture: true });
 })();
 
-/**
- * 手机/安卓图鉴双栏：小窗口使用窄竖列侧栏，向下滚动时进一步收紧可见高度，
- * 仍可纵向滚动切换条目，不弹出横向横幅（桌面宽屏双栏不受影响）。
- */
-(function () {
-  'use strict';
-  var THRESHOLD = 72;
-  var last = false;
-  function paintCompact(compact) {
-    document.querySelectorAll('.wk-split-side').forEach(function (side) {
-      side.classList.toggle('is-compact', compact);
-      var list = side.querySelector('.wk-split-list');
-      if (!list) return;
-      if (compact) {
-        var active = side.querySelector('.wk-split-item.is-active');
-        if (active) {
-          list.scrollTop = Math.max(0, active.offsetTop - (list.clientHeight - active.offsetHeight) / 2);
-        }
-      } else list.scrollTop = 0;
-    });
-  }
-  function syncCompact() {
-    var main = document.querySelector('#main') || document.querySelector('.main');
-    var compact = Boolean(main && main.scrollTop > THRESHOLD);
-    if (compact === last) return;
-    last = compact;
-    paintCompact(compact);
-  }
-  window.addEventListener('scroll', syncCompact, { passive: true, capture: true });
-  document.addEventListener('hashchange', function () {
-    last = false;
-    paintCompact(false);
-    setTimeout(syncCompact, 280);
-  });
-})();
+// 图鉴双栏在手机/安卓端改为底部按钮控制的展开/收起（见 wiki.js），不再随滚动自动压缩侧栏

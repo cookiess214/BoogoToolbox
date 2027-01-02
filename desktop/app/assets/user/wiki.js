@@ -1472,6 +1472,37 @@ function splitDimPass(e, sel) {
   return true;
 }
 
+// 手机/安卓端双栏底部展开按钮的状态（同分类内切换条目保持展开，换分类后默认收起）
+let splitPanelState = { page: '', open: false };
+function splitPanelIsOpen(page) {
+  if (splitPanelState.page !== page) splitPanelState = { page, open: false };
+  return splitPanelState.open;
+}
+function splitToggleHtml(page) {
+  const open = splitPanelIsOpen(page);
+  return `<button type="button" class="wk-split-toggle" data-split-toggle aria-expanded="${open ? 'true' : 'false'}" title="${open ? '收起分类卡片' : '展开全部分类卡片'}">${icon('chevDown', 14)}<span>${open ? '收起分类' : '展开分类'}</span></button>`;
+}
+
+// 列表右侧的小胶囊标签：按图鉴分类展示关键信息（鱼类=产地+出没地，植物=产地+类型，菜谱=厨具+分组，友邻=星系等）
+function splitItemTags(page, e) {
+  if (!e) return [];
+  if (page === '友邻图鉴') {
+    const g = String(e.galaxy || '').trim();
+    return g ? [g.endsWith('星系') ? g : `${g}星系`] : [];
+  }
+  if (page === '生物') return [e.x3, e.x5].filter(Boolean);       // 产地 / 出没地
+  if (page === '植物') return [e.x1, e.x3].filter(Boolean);       // 产地 / 类型（谷类·蔬菜·水果等）
+  if (page === '菜肴') return [e.x2, e.group].filter(Boolean);     // 厨具 / 分组
+  if (page === '家具') return [e.x1, e.x2].filter(Boolean);        // 细分 / 所属套组
+  if (page === '服饰') return [e.x1, e.x3].filter(Boolean);        // 风格 / 套装
+  return [e.group || e.cat].filter(Boolean);
+}
+function splitTagsHtml(tags) {
+  const list = (tags || []).filter(Boolean).slice(0, 2);
+  if (!list.length) return '';
+  return `<span class="wk-split-tags">${list.map((t) => `<span class="wk-split-tag" title="${esc(t)}">${esc(t)}</span>`).join('')}</span>`;
+}
+
 function splitDimPanelHtml(page, cache, names) {
   const entries = splitDimEntries(cache, names);
   const dims = splitDimDefs(page, cache).filter((d) => splitDimValues(entries, d).length > 0);
@@ -1518,16 +1549,19 @@ function buildSplitSide(page, activeName, cat = '') {
     return `<a class="wk-split-item${active ? ' is-active' : ''}${rCls}" href="#wiki/page/${encodeURIComponent(n)}" title="${esc(n)}${showRarity ? ` · ${RARITY_NAMES[Number(e.rarity)]}` : ''}"${rAttr}>
       <span class="wk-split-thumb${rCls}">${e.img ? `<img src="${esc(e.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('image', 14)}</span>
       <span class="wk-split-name">${esc(n)}</span>
+      ${splitTagsHtml(splitItemTags(page, e))}
     </a>`;
   }).join('');
   const catBar = isFurn && cache?.cats?.length
     ? `<label class="wk-split-cat-pick"><span>家具分类</span><select data-split-cat aria-label="切换家具分类">${cache.cats.map((c) => `<option value="${esc(c)}"${c === chosenCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`
     : '';
-  return `<aside class="wk-split-side" data-page="${esc(page)}">
+  const pageOpen = splitPanelIsOpen(page);
+  return `<aside class="wk-split-side${pageOpen ? ' is-expanded' : ''}" data-page="${esc(page)}">
     ${buildSplitHead(page, !(isFurn && cache?.cats?.length))}
     ${splitDimPanelHtml(page, cache, names)}
     ${catBar}
     <div class="wk-split-list">${items || `<div class="wk-split-empty">没有符合筛选条件的条目</div>`}</div>
+    ${splitToggleHtml(page)}
   </aside>`;
 }
 
@@ -1543,13 +1577,16 @@ function buildFriendSplitSide(activeName) {
     return `<a class="wk-split-item${active ? ' is-active' : ''}" href="#wiki/page/${encodeURIComponent(e.page)}" title="${esc(e.name)}${e.job ? ` · ${esc(e.job)}` : ''}">
       <span class="wk-split-thumb">${e.img ? `<img src="${esc(e.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('users', 14)}</span>
       <span class="wk-split-name">${esc(e.name)}</span>
+      ${splitTagsHtml(splitItemTags('友邻图鉴', e))}
     </a>`;
   }).join('');
   const cacheLike = { byName: Object.fromEntries(entries.map((e) => [e.name, e])) };
-  return `<aside class="wk-split-side wk-split-side-friend" data-page="友邻图鉴">
+  const pageOpen = splitPanelIsOpen('友邻图鉴');
+  return `<aside class="wk-split-side wk-split-side-friend${pageOpen ? ' is-expanded' : ''}" data-page="友邻图鉴">
     ${buildSplitHead('友邻图鉴')}
     ${splitDimPanelHtml('友邻图鉴', cacheLike, entries.map((e) => e.name))}
     <div class="wk-split-list">${items || `<div class="wk-split-empty">没有符合筛选条件的友邻</div>`}</div>
+    ${splitToggleHtml('友邻图鉴')}
   </aside>`;
 }
 
@@ -2267,6 +2304,27 @@ function bindRootEvents(root) {
       event.preventDefault();
       const panel = dimBtn.closest('[data-split-dim-host]')?.querySelector('[data-split-dim-panel]');
       if (panel) panel.hidden = !panel.hidden;
+      return;
+    }
+    // 双栏左栏底部展开/收起按钮：展开后单列可滑动浏览全部分类卡片，再次点击收起继续阅读
+    const toggleBtn = target.closest('[data-split-toggle]');
+    if (toggleBtn) {
+      event.preventDefault();
+      const side = toggleBtn.closest('.wk-split-side');
+      if (!side) return;
+      const page = side.dataset.page || '';
+      const open = !(splitPanelState.page === page && splitPanelState.open);
+      splitPanelState = { page, open };
+      side.classList.toggle('is-expanded', open);
+      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggleBtn.title = open ? '收起分类卡片' : '展开全部分类卡片';
+      const label = toggleBtn.querySelector('span');
+      if (label) label.textContent = open ? '收起分类' : '展开分类';
+      const list = side.querySelector('.wk-split-list');
+      if (list && open) {
+        const active = list.querySelector('.wk-split-item.is-active');
+        if (active) list.scrollTop = Math.max(0, active.offsetTop - (list.clientHeight - active.offsetHeight) / 2);
+      }
       return;
     }
     // 双栏左栏筛选 chip：单选切换后原地重建左栏（保持当前激活条目）

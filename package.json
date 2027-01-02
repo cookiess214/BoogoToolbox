@@ -1,8 +1,8 @@
 {
   "name": "boogo-toolbox",
-  "version": "3.0.0",
+  "version": "3.0.3",
   "private": true,
-  "description": "布谷工具箱（BoogoToolbox）：电脑端与安卓端，星谷交易/社区、布谷图鉴、星屿地图、自动更新",
+  "description": "布谷工具箱（BoogoToolbox）：可替代官方启动器的《星布谷地》攻略工具箱（Windows + Android）",
   "scripts": {
     "package": "node scripts/package.mjs",
     "desktop": "node scripts/package.mjs && npm --prefix desktop start",
